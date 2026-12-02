@@ -156,7 +156,7 @@ testresults.trx
 TestResults
 publish
 
-# Locally packed Macro Deck SDK packages - see "Building against a local SDK build" in README.md
+# Locally packed Macro Deck SDK packages - see "Building against a local SDK build" in docs/development.md
 local-feed/*
 !local-feed/.gitkeep
 

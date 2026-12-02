@@ -31,7 +31,7 @@ plugged in and tested - the fastest way to make it more useful is to add the one
    a maintainer will need to verify).
 4. Keep the PR focused. Unrelated reformatting or drive-by refactors make a device-support PR harder to
    review and slower to merge.
-5. Update [README.md](README.md) or [AGENTS.md](AGENTS.md) if the change affects what they describe
+5. Update [README.md](README.md), the [docs](docs/) or [AGENTS.md](AGENTS.md) if the change affects what they describe
    (a new supported device, a new capability, a changed build/pack step).
 
 ## AI-assisted contributions

@@ -10,8 +10,9 @@ growing catalog of specific products under "Other devices" (each model lives in 
 `Sources/DeviceFamily.cs`), and exposes each as a set of Macro Deck variables plus charging/low events,
 alongside a custom deck widget (a multi-device panel and a single-device tile).
 
-[README.md](README.md) is the human-facing guide: how to build, how to run against a real host, how to
-pack. This file is the rule set for writing the plugin. Read it before changing code. The template
+[README.md](README.md) is the short page for users (it is also the plugin's Macro Deck Store page, so
+keep it short and use absolute GitHub links there), [docs/guide.md](docs/guide.md) the full user guide,
+and [docs/development.md](docs/development.md) how to build, run against a real host and pack. This file is the rule set for writing the plugin. Read it before changing code. The template
 package itself is covered by
 [packaging/README.md](https://github.com/Macro-Deck-App/Macro-Deck-Plugin-Template/blob/main/packaging/README.md).
 
@@ -1105,5 +1106,6 @@ match.
 - Keep changes focused; no unrelated reformatting.
 - Do not push or open a pull request unless asked.
 - Do not add AI attribution or co-author trailers.
-- Update `README.md` when the build, run, packaging or capability story changes. Update this file when a
+- Update `README.md`, `docs/guide.md` or `docs/development.md` when the capability, build, run or
+  packaging story changes. Update this file when a
   rule here stops being true.
