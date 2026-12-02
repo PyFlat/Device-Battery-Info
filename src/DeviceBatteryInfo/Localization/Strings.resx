@@ -344,10 +344,10 @@
         <value>Bluetooth device name</value>
     </data>
     <data name="ConfigFlow.Device.BluetoothName.Description" xml:space="preserve">
-        <value>The device's name as your system shows it, for example "CORSAIR HS80 MAX". Connect the device and reopen this step to pick it from a list instead.</value>
+        <value>The device's name as your system shows it, for example "CORSAIR HS80 MAX". Connect the device and reopen this step to pick it from a list instead. Android phones do not report their battery over Bluetooth: go back and pick "Android phone (adb)".</value>
     </data>
     <data name="ConfigFlow.Device.BluetoothName.ListDescription" xml:space="preserve">
-        <value>Pick the device from the list of currently connected Bluetooth devices. Not listed? Enter its name manually below.</value>
+        <value>Pick the device from the list of currently connected Bluetooth devices. Not listed? Enter its name manually below. Android phones do not report their battery over Bluetooth: go back and pick "Android phone (adb)".</value>
     </data>
     <data name="ConfigFlow.Device.BluetoothName.OptionWithBattery" xml:space="preserve">
         <value>{name} ({percent})</value>
