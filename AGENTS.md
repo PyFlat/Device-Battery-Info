@@ -346,7 +346,9 @@ Design knowledge that is not obvious from the code alone:
   sessions. A withdrawn device (its plugin stopped) drops out of the widget until it is published again.
 - **Charging is inferred where a source cannot tell.** Bluetooth only ever reports a level, so
   `BluetoothBatterySource` fills in `Discharging` with `BatteryReading.StatusIsAssumed`; an `Unknown`
-  status counts the same. `ChargingInference` (a DI singleton like `BatteryTrendTracker`, applied by
+  status counts the same. The exception is macOS, where `MacBluetoothBatteryReader` also reads the
+  state `pmset -g accps` prints for a named accessory (or `BatteryStatusFlags` from `ioreg` for one
+  matched by address) and the source then reports it as not assumed. `ChargingInference` (a DI singleton like `BatteryTrendTracker`, applied by
   the poll loop before `BatteryRegistry.Update`) turns such a reading into `Charging` once the level is
   `MinRise` (2) points above its lowest in the last `RiseWindow` (15 min), and back on any drop below
   the peak or after `IdleTimeout` (30 min) without a rise, restarting its history so the old low cannot

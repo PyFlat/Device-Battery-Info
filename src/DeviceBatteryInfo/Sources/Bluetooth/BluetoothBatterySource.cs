@@ -18,17 +18,20 @@ internal sealed class BluetoothBatterySource(IBluetoothBatteryReader reader, Bat
     {
         var raw = await _reader.ReadRawAsync(_friendlyName, cancellationToken);
         var percent = BluetoothBatteryParser.ParsePercent(raw);
-
-        return percent is null
-            ? throw new InvalidOperationException(
+        if (percent is null)
+        {
+            throw new InvalidOperationException(
                 $"The system has no battery reading for '{_friendlyName}'."
-            )
-            : new BatteryReading
-            {
-                Percent = percent,
-                Status = BatteryStatus.Discharging,
-                StatusIsAssumed = true,
-            };
+            );
+        }
+
+        var status = await _reader.ReadStatusAsync(_friendlyName, cancellationToken);
+        return new BatteryReading
+        {
+            Percent = percent,
+            Status = status == BatteryStatus.Unknown ? BatteryStatus.Discharging : status,
+            StatusIsAssumed = status == BatteryStatus.Unknown,
+        };
     }
 }
 

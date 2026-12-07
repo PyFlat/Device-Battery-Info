@@ -97,16 +97,16 @@ and is documented in [Adding a device](adding-a-device.md).
 
 ## How each kind of device is read
 
-| Source                 | Platform | How it reads                             | Percent | Charging |
-| ---------------------- | -------- | ---------------------------------------- | ------- | -------- |
-| This computer / laptop | Windows  | Win32 `GetSystemPowerStatus`             | yes     | yes      |
-| This computer / laptop | macOS    | `pmset -g batt`                          | yes     | yes      |
-| This computer / laptop | Linux    | `/sys/class/power_supply`                | yes     | yes      |
-| Android phone          | all      | Macro Deck's own adb connection          | yes     | yes      |
-| Bluetooth audio device | Windows  | PnP battery property via cfgmgr32        | yes     | inferred |
-| Bluetooth device       | macOS    | `system_profiler`, `pmset`, `ioreg`      | yes     | inferred |
-| Bluetooth device       | Linux    | BlueZ's `Battery1` over D-Bus (`busctl`) | yes     | inferred |
-| Other devices          | all      | HID, straight from the device            | yes     | yes      |
+| Source                 | Platform | How it reads                             | Percent | Charging                |
+| ---------------------- | -------- | ---------------------------------------- | ------- | ----------------------- |
+| This computer / laptop | Windows  | Win32 `GetSystemPowerStatus`             | yes     | yes                     |
+| This computer / laptop | macOS    | `pmset -g batt`                          | yes     | yes                     |
+| This computer / laptop | Linux    | `/sys/class/power_supply`                | yes     | yes                     |
+| Android phone          | all      | Macro Deck's own adb connection          | yes     | yes                     |
+| Bluetooth audio device | Windows  | PnP battery property via cfgmgr32        | yes     | inferred                |
+| Bluetooth device       | macOS    | `system_profiler`, `pmset`, `ioreg`      | yes     | reported, else inferred |
+| Bluetooth device       | Linux    | BlueZ's `Battery1` over D-Bus (`busctl`) | yes     | inferred                |
+| Other devices          | all      | HID, straight from the device            | yes     | yes                     |
 
 ### This computer
 
@@ -135,8 +135,10 @@ A Bluetooth device is found by the name the operating system shows for it. An en
 one operating system to another keeps working only if that name is the same on both, so rename it in the
 entry otherwise.
 
-Bluetooth reports only a level, never whether the device charges. So a level that rises by at least 2
-points within 15 minutes counts as charging, everywhere: the widgets, the `charging` and `status`
+Bluetooth reports only a level, never whether the device charges, except on macOS, where `pmset` and
+`ioreg` also say so for the accessories they list (an Apple Magic Keyboard or Trackpad, say) and the
+plugin uses that. Everywhere else, and on macOS for a device with no such state, a level that rises by
+at least 2 points within 15 minutes counts as charging, in the widgets, the `charging` and `status`
 variables and the charging events. It ends as soon as the level drops, or after 30 minutes without a
 rise. A device that reports in 10 % steps shows charging after its first step up, so the indicator can
 lag the charger by one step. The same applies to any source that reports a level with an unknown

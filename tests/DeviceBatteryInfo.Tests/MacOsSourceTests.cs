@@ -143,9 +143,56 @@ public sealed class PmsetAccessoryParserTests
         Assert.That(
             devices,
             Is.EqualTo(
-                new[] { ("MX Master 3S B", (string?)"15%"), ("AirPods Pro #2 Case", (string?)"90%") }
+                new[]
+                {
+                    new AccessoryReading("MX Master 3S B", "15%"),
+                    new AccessoryReading("AirPods Pro #2 Case", "90%", BatteryStatus.Discharging),
+                }
             )
         );
+    }
+
+    [Test]
+    public void Reads_the_charging_state_of_the_real_output()
+    {
+        var devices = PmsetAccessoryParser.Parse(
+            "Now drawing from 'AC Power'\n -InternalBattery-0 (id=23789667)\t80%; AC attached; not charging present: true\n"
+                + " -Magic Trackpad 2 (id=1133576193)\t54%; discharging present: true\n"
+                + " -Magic Keyboard (id=1133576194)\t35%; charging present: true\n"
+        );
+
+        Assert.That(
+            devices,
+            Is.EqualTo(
+                new[]
+                {
+                    new AccessoryReading("Magic Trackpad 2", "54%", BatteryStatus.Discharging),
+                    new AccessoryReading("Magic Keyboard", "35%", BatteryStatus.Charging),
+                }
+            )
+        );
+    }
+
+    [Test]
+    public void A_line_without_a_name_is_ignored_so_it_cannot_replace_the_named_one()
+    {
+        var devices = PmsetAccessoryParser.Parse(
+            " -Magic Keyboard (id=1133576194)\t35%; charging present: true\n"
+                + " - (id=1133576194)\t34%; AC attached; not charging present: true\n"
+        );
+
+        Assert.That(devices, Is.EqualTo(new[] { new AccessoryReading("Magic Keyboard", "35%", BatteryStatus.Charging) }));
+    }
+
+    [TestCase("54%; AC attached; not charging present: true")]
+    [TestCase("54%; some new state present: true")]
+    [TestCase("54%; ")]
+    [TestCase("54%")]
+    public void A_state_that_is_not_known_stays_unknown(string line)
+    {
+        var devices = PmsetAccessoryParser.Parse($" -Keyboard (id=1)\t{line}\n");
+
+        Assert.That(devices, Is.EqualTo(new[] { new AccessoryReading("Keyboard", "54%") }));
     }
 
     [Test]
@@ -178,8 +225,52 @@ public sealed class IoregAccessoryParserTests
     {
         Assert.That(
             IoregAccessoryParser.Parse(Output),
-            Is.EqualTo(new[] { ("3C7D0A5C0200", (string?)"54%"), ("1C57DC8700E0", (string?)"32%") })
+            Is.EqualTo(new[] { new AccessoryReading("3C7D0A5C0200", "54%"), new AccessoryReading("1C57DC8700E0", "32%") })
         );
+    }
+
+    [Test]
+    public void The_status_flags_of_a_charging_and_a_discharging_accessory_are_read()
+    {
+        var devices = IoregAccessoryParser.Parse(
+            """
+            +-o AppleDeviceManagementHIDEventService
+                {
+                  "DeviceAddress" = "1c-57-dc-87-00-e0"
+                  "BatteryPercent" = 35
+                  "BatteryStatusFlags" = 3
+                }
+            +-o AppleDeviceManagementHIDEventService
+                {
+                  "DeviceAddress" = "3c-7d-0a-5c-02-00"
+                  "BatteryPercent" = 54
+                  "BatteryStatusFlags" = 0
+                }
+            """
+        );
+
+        Assert.That(
+            devices,
+            Is.EqualTo(
+                new[]
+                {
+                    new AccessoryReading("1C57DC8700E0", "35%", BatteryStatus.Charging),
+                    new AccessoryReading("3C7D0A5C0200", "54%", BatteryStatus.Discharging),
+                }
+            )
+        );
+    }
+
+    [TestCase("\"BatteryStatusFlags\" = 1")]
+    [TestCase("\"BatteryStatusFlags\" = 12")]
+    [TestCase("\"Product\" = \"Keyboard\"")]
+    public void Flags_that_are_not_known_to_mean_anything_stay_unknown(string property)
+    {
+        var devices = IoregAccessoryParser.Parse(
+            $"+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"aa-bb\"\n  \"BatteryPercent\" = 50\n  {property}\n"
+        );
+
+        Assert.That(devices.Single().Status, Is.EqualTo(BatteryStatus.Unknown));
     }
 
     [Test]
@@ -480,6 +571,81 @@ public sealed class MacBluetoothBatteryReaderTests
         Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo("32%"));
     }
 
+    private const string Keyboard =
+        """{"SPBluetoothDataType":[{"device_connected":[{"Magic Keyboard":{"device_address":"1C:57:DC:87:00:E0"}}]}]}""";
+
+    private static MacBluetoothBatteryReader ReaderFor(string profiler, string pmset, string? ioreg = null) =>
+        new(
+            Serilog.Core.Logger.None,
+            _ => Task.FromResult(profiler),
+            _ => Task.FromResult(pmset),
+            runIoregAccessories: ioreg is null ? null : _ => Task.FromResult(ioreg)
+        );
+
+    [Test]
+    public async Task The_charging_state_comes_from_the_named_accessory_line()
+    {
+        using var reader = ReaderFor(
+            Keyboard,
+            " -Magic Keyboard (id=1133576194)\t35%; charging present: true\n"
+                + " - (id=1133576194)\t34%; AC attached; not charging present: true\n"
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo("35%"));
+            Assert.That(await reader.ReadStatusAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+        }
+    }
+
+    [Test]
+    public async Task A_device_matched_by_address_takes_its_charging_state_from_ioreg()
+    {
+        using var reader = ReaderFor(
+            Keyboard,
+            "Now drawing from 'AC Power'\n - (id=1133576194)\t34%; AC attached; not charging present: true\n",
+            "+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"1c-57-dc-87-00-e0\"\n  \"BatteryPercent\" = 35\n  \"BatteryStatusFlags\" = 3\n"
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo("35%"));
+            Assert.That(await reader.ReadStatusAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+        }
+    }
+
+    [Test]
+    public async Task A_profiler_level_keeps_the_state_of_the_matching_accessory_line()
+    {
+        using var reader = ReaderFor(Connected, " -Headset (id=1)\t99%; discharging present: true\n");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ReadRawAsync("Headset", CancellationToken.None), Is.EqualTo("70%"));
+            Assert.That(await reader.ReadStatusAsync("Headset", CancellationToken.None), Is.EqualTo(BatteryStatus.Discharging));
+        }
+    }
+
+    [Test]
+    public async Task A_device_without_an_accessory_line_has_no_known_state()
+    {
+        using var reader = ReaderFor(Connected, "Now drawing from 'Battery Power'\n");
+
+        Assert.That(await reader.ReadStatusAsync("Headset", CancellationToken.None), Is.EqualTo(BatteryStatus.Unknown));
+    }
+
+    [Test]
+    public async Task A_failing_accessory_command_leaves_the_state_unknown()
+    {
+        using var reader = new MacBluetoothBatteryReader(
+            Serilog.Core.Logger.None,
+            _ => Task.FromResult(Connected),
+            _ => throw new InvalidOperationException("pmset exited with 1")
+        );
+
+        Assert.That(await reader.ReadStatusAsync("Headset", CancellationToken.None), Is.EqualTo(BatteryStatus.Unknown));
+    }
+
     [Test]
     public async Task Ioreg_is_not_run_when_every_device_already_has_a_level()
     {
@@ -653,6 +819,89 @@ public sealed class SystemBatterySourceTests
 
         Assert.CatchAsync<OperationCanceledException>(async () =>
             await provider.DiscoverAsync(cancel.Token)
+        );
+    }
+}
+
+[TestFixture]
+public sealed class BluetoothBatterySourceTests
+{
+    private sealed class FakeReader(string? raw, BatteryStatus status) : IBluetoothBatteryReader
+    {
+        public Task<string?> ReadRawAsync(string friendlyName, CancellationToken cancellationToken) =>
+            Task.FromResult(raw);
+
+        public Task<BatteryStatus> ReadStatusAsync(string friendlyName, CancellationToken cancellationToken) =>
+            Task.FromResult(status);
+
+        public Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<(string Name, string? RawBattery)>>([]);
+    }
+
+    private sealed class LevelOnlyReader : IBluetoothBatteryReader
+    {
+        public Task<string?> ReadRawAsync(string friendlyName, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>("40%");
+
+        public Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
+            CancellationToken cancellationToken
+        ) => Task.FromResult<IReadOnlyList<(string Name, string? RawBattery)>>([]);
+    }
+
+    private static BatterySlot Slot() =>
+        new("keyboard", "Keyboard", BatterySourceKind.Keyboard, DeviceType.Bluetooth, BluetoothFriendlyName: "Magic Keyboard");
+
+    [TestCase(BatteryStatus.Charging)]
+    [TestCase(BatteryStatus.Discharging)]
+    [TestCase(BatteryStatus.Full)]
+    public async Task A_state_the_system_reports_is_not_assumed(BatteryStatus status)
+    {
+        var reading = await new BluetoothBatterySource(new FakeReader("35%", status), Slot()).ReadAsync(
+            CancellationToken.None
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reading.Percent, Is.EqualTo(35));
+            Assert.That(reading.Status, Is.EqualTo(status));
+            Assert.That(reading.StatusIsAssumed, Is.False);
+        }
+    }
+
+    [Test]
+    public async Task An_unknown_state_is_assumed_to_be_discharging()
+    {
+        var reading = await new BluetoothBatterySource(new FakeReader("35%", BatteryStatus.Unknown), Slot()).ReadAsync(
+            CancellationToken.None
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reading.Status, Is.EqualTo(BatteryStatus.Discharging));
+            Assert.That(reading.StatusIsAssumed, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task A_reader_that_reports_no_state_keeps_the_assumption()
+    {
+        var reading = await new BluetoothBatterySource(new LevelOnlyReader(), Slot()).ReadAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reading.Status, Is.EqualTo(BatteryStatus.Discharging));
+            Assert.That(reading.StatusIsAssumed, Is.True);
+        }
+    }
+
+    [Test]
+    public void A_missing_level_still_fails_the_read()
+    {
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await new BluetoothBatterySource(new FakeReader(null, BatteryStatus.Charging), Slot()).ReadAsync(
+                CancellationToken.None
+            )
         );
     }
 }

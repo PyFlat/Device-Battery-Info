@@ -20,17 +20,18 @@ internal sealed class BlueZBatteryReader : IBluetoothBatteryReader, IDisposable
     public Task<string?> ReadRawAsync(string friendlyName, CancellationToken cancellationToken) =>
         _snapshot.ReadRawAsync(friendlyName, cancellationToken);
 
-    public Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
+    public async Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
         CancellationToken cancellationToken
-    ) => FetchAsync(cancellationToken);
+    ) => BluetoothDeviceReading.Levels(await FetchAsync(cancellationToken));
 
-    private async Task<IReadOnlyList<(string Name, string? RawBattery)>> FetchAsync(
+    private async Task<IReadOnlyList<BluetoothDeviceReading>> FetchAsync(
         CancellationToken cancellationToken
     ) =>
     [
         .. BlueZDeviceParser
             .ParseConnected(await _runBusctl(cancellationToken))
-            .DistinctBy(d => d.Name, StringComparer.Ordinal),
+            .DistinctBy(d => d.Name, StringComparer.Ordinal)
+            .Select(d => new BluetoothDeviceReading(d.Name, d.RawBattery)),
     ];
 
     public void Dispose() => _snapshot.Dispose();

@@ -1,3 +1,4 @@
+using DeviceBatteryInfo.Core;
 using Serilog;
 
 namespace DeviceBatteryInfo.Sources.Bluetooth;
@@ -33,11 +34,14 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
     public Task<string?> ReadRawAsync(string friendlyName, CancellationToken cancellationToken) =>
         _snapshot.ReadRawAsync(friendlyName, cancellationToken);
 
-    public Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
-        CancellationToken cancellationToken
-    ) => FetchAsync(cancellationToken);
+    public Task<BatteryStatus> ReadStatusAsync(string friendlyName, CancellationToken cancellationToken) =>
+        _snapshot.ReadStatusAsync(friendlyName, cancellationToken);
 
-    private async Task<IReadOnlyList<(string Name, string? RawBattery)>> FetchAsync(
+    public async Task<IReadOnlyList<(string Name, string? RawBattery)>> ListDevicesAsync(
+        CancellationToken cancellationToken
+    ) => BluetoothDeviceReading.Levels(await FetchAsync(cancellationToken));
+
+    private async Task<IReadOnlyList<BluetoothDeviceReading>> FetchAsync(
         CancellationToken cancellationToken
     )
     {
@@ -50,7 +54,16 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
         var devices = SystemProfilerBluetoothParser
             .ParseConnected(await _runSystemProfiler(cancellationToken))
             .DistinctBy(d => d.Name, StringComparer.Ordinal)
-            .Select(d => (d.Name, d.Address, RawBattery: d.RawBattery ?? accessories.GetValueOrDefault(d.Name)))
+            .Select(d =>
+            {
+                var accessory = accessories.GetValueOrDefault(d.Name);
+                return (
+                    d.Name,
+                    d.Address,
+                    RawBattery: d.RawBattery ?? accessory?.RawBattery,
+                    Status: accessory?.Status ?? BatteryStatus.Unknown
+                );
+            })
             .ToList();
 
         // pmset names an accessory by its HID product string, which some (Apple Magic Keyboard) leave
@@ -66,18 +79,19 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
             devices = devices
                 .Select(d =>
                     d.RawBattery is null && d.Address is not null
-                        ? d with { RawBattery = byAddress.GetValueOrDefault(IoregAccessoryParser.NormalizeAddress(d.Address)) }
+                    && byAddress.GetValueOrDefault(IoregAccessoryParser.NormalizeAddress(d.Address)) is { } accessory
+                        ? d with { RawBattery = accessory.RawBattery, Status = accessory.Status }
                         : d
                 )
                 .ToList();
         }
 
-        return [.. devices.Select(d => (d.Name, d.RawBattery))];
+        return [.. devices.Select(d => new BluetoothDeviceReading(d.Name, d.RawBattery, d.Status))];
     }
 
-    private async Task<Dictionary<string, string?>> ReadLevelsAsync(
+    private async Task<Dictionary<string, AccessoryReading>> ReadLevelsAsync(
         Func<CancellationToken, Task<string>> run,
-        Func<string, IEnumerable<(string Key, string? RawBattery)>> parse,
+        Func<string, IEnumerable<AccessoryReading>> parse,
         FailureLatch failure,
         CancellationToken cancellationToken
     )
@@ -88,7 +102,7 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
             failure.Clear();
             return levels
                 .DistinctBy(l => l.Key, StringComparer.Ordinal)
-                .ToDictionary(l => l.Key, l => l.RawBattery, StringComparer.Ordinal);
+                .ToDictionary(l => l.Key, StringComparer.Ordinal);
         }
         catch (Exception exception)
             when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
