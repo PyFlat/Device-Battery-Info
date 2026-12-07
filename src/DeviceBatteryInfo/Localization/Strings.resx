@@ -388,6 +388,9 @@
     <data name="ConfigFlow.Device.Kind.Options.Keyboard" xml:space="preserve">
         <value>Keyboard</value>
     </data>
+    <data name="ConfigFlow.Device.Kind.Options.Trackpad" xml:space="preserve">
+        <value>Trackpad</value>
+    </data>
     <data name="ConfigFlow.Device.Kind.Options.Controller" xml:space="preserve">
         <value>Controller</value>
     </data>

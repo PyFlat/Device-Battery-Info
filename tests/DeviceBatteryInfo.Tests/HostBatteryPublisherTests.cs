@@ -218,6 +218,7 @@ public sealed class HostBatteryPublisherTests
     [TestCase(BatterySourceKind.System, BatteryDeviceKinds.Laptop)]
     [TestCase(BatterySourceKind.Headset, BatteryDeviceKinds.Headphones)]
     [TestCase(BatterySourceKind.Earbuds, BatteryDeviceKinds.Headphones)]
+    [TestCase(BatterySourceKind.Trackpad, BatteryDeviceKinds.Mouse)]
     [TestCase(BatterySourceKind.Pen, BatteryDeviceKinds.Other)]
     [TestCase(BatterySourceKind.VrHeadset, BatteryDeviceKinds.Other)]
     public void Kinds_without_a_host_counterpart_map_to_the_closest_one(

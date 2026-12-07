@@ -63,6 +63,7 @@ internal static class DeviceConfigKeys
         {
             "mouse" => BatterySourceKind.Mouse,
             "keyboard" => BatterySourceKind.Keyboard,
+            "trackpad" => BatterySourceKind.Trackpad,
             "headset" => BatterySourceKind.Headset,
             "earbuds" => BatterySourceKind.Earbuds,
             "phone" => BatterySourceKind.Phone,
@@ -79,6 +80,7 @@ internal static class DeviceConfigKeys
         {
             BatterySourceKind.Mouse => "mouse",
             BatterySourceKind.Keyboard => "keyboard",
+            BatterySourceKind.Trackpad => "trackpad",
             BatterySourceKind.Headset => "headset",
             BatterySourceKind.Earbuds => "earbuds",
             BatterySourceKind.Phone => "phone",

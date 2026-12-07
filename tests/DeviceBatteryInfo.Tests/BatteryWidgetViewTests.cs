@@ -605,6 +605,14 @@ public sealed class BatteryWidgetViewTests
         }
     }
 
+    [Test]
+    public void Every_kind_has_its_own_glyph()
+    {
+        var kinds = Enum.GetValues<BatterySourceKind>();
+
+        Assert.That(kinds.Select(DeviceGlyphs.For).Distinct().Count(), Is.EqualTo(kinds.Length));
+    }
+
     // Mirrors the renderer's isShapePathData.
     private static bool IsShapePathData(string value)
     {
