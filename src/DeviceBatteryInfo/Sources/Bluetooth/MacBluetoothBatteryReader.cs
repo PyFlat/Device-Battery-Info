@@ -51,9 +51,13 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
             _accessoriesFailed,
             cancellationToken
         );
-        var devices = SystemProfilerBluetoothParser
-            .ParseConnected(await _runSystemProfiler(cancellationToken))
+        var profiler = await _runSystemProfiler(cancellationToken);
+        var connected = SystemProfilerBluetoothParser
+            .ParseConnected(profiler)
             .DistinctBy(d => d.Name, StringComparer.Ordinal)
+            .ToList();
+        var names = connected.Select(d => d.Name).ToHashSet(StringComparer.Ordinal);
+        var devices = connected
             .Select(d =>
             {
                 var accessory = accessories.GetValueOrDefault(d.Name);
@@ -61,9 +65,29 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
                     d.Name,
                     d.Address,
                     RawBattery: d.RawBattery ?? accessory?.RawBattery,
-                    Status: accessory?.Status ?? BatteryStatus.Unknown
+                    Status: accessory?.Status ?? BatteryStatus.Unknown,
+                    Offline: false
                 );
             })
+            .Concat(
+                // A keyboard charging over USB is listed as not connected, but pmset and ioreg still know it.
+                // Its cached profiler level is stale, so it only counts when one of them reads it live.
+                SystemProfilerBluetoothParser
+                    .ParseNotConnected(profiler)
+                    .Where(d => !names.Contains(d.Name))
+                    .DistinctBy(d => d.Name, StringComparer.Ordinal)
+                    .Select(d =>
+                    {
+                        var accessory = accessories.GetValueOrDefault(d.Name);
+                        return (
+                            d.Name,
+                            d.Address,
+                            RawBattery: accessory?.RawBattery,
+                            Status: accessory?.Status ?? BatteryStatus.Unknown,
+                            Offline: true
+                        );
+                    })
+            )
             .ToList();
 
         // pmset names an accessory by its HID product string, which some (Apple Magic Keyboard) leave
@@ -86,7 +110,12 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
                 .ToList();
         }
 
-        return [.. devices.Select(d => new BluetoothDeviceReading(d.Name, d.RawBattery, d.Status))];
+        return
+        [
+            .. devices
+                .Where(d => !d.Offline || d.RawBattery is not null)
+                .Select(d => new BluetoothDeviceReading(d.Name, d.RawBattery, d.Status)),
+        ];
     }
 
     private async Task<Dictionary<string, AccessoryReading>> ReadLevelsAsync(

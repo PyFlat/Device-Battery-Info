@@ -148,8 +148,9 @@ On macOS a Bluetooth device reports one level: its main battery, or the lower of
 earbud (the case is ignored). Connected devices that `system_profiler` lists without a battery, such as
 many Logitech mice, get their level from `pmset -g accps`, which is where macOS itself reads accessory
 batteries. A device that `pmset` lists without a name (the Apple Magic Keyboard) is matched to the
-IORegistry by its Bluetooth address instead. Only devices that are connected right now are read, because macOS keeps a stale level for
-devices that are not.
+IORegistry by its Bluetooth address instead. Other devices that are not connected are not read, because macOS keeps a stale level for
+them. The exception is an accessory charging over USB: `system_profiler` lists it as not connected, but it is
+still read, and shown as charging, from its live `pmset` or IORegistry entry.
 
 On Linux a Bluetooth device reports the level BlueZ publishes for it: Bluetooth LE devices with a battery
 service do so on their own, headsets usually through PipeWire. Only connected devices are listed, by the

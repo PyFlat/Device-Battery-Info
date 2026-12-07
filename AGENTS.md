@@ -402,8 +402,11 @@ Design knowledge that is not obvious from the code alone:
   keep a stale cached level; a device reports its main battery, else the lower of Left and Right, and the
   case is ignored. `MacBluetoothBatteryReader` merges `system_profiler` with `pmset -g accps`
   (accessories such as a Logitech MX mouse have a battery only in the latter; it is matched by name into
-  devices system_profiler lists as connected, so a not-connected accessory or an AirPods case entry never
-  becomes a device, and a failing accps call costs only those levels), and serves reads from a 5 second
+  devices system_profiler lists as connected, so an AirPods case entry never becomes a device, and a
+  failing accps call costs only those levels). A device system_profiler lists as not connected, which is
+  what a Magic Keyboard charging over USB becomes, is read only from a live pmset line matching its name
+  or an ioreg entry matching its address, never from its cached level (`ParseNotConnected` returns names
+  and addresses only), and is dropped when neither has it. The reader serves reads from a 5 second
   snapshot behind a semaphore so several Bluetooth sources of one poll run one process; a failed or
   cancelled fetch is never cached and each waiter fetches for itself, and the config-flow picker never
   uses the snapshot. Keep the parsers pure and tested with real captured output; the shape of a connected

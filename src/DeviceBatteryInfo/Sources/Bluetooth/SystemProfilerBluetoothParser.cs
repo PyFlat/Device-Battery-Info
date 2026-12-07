@@ -4,11 +4,18 @@ namespace DeviceBatteryInfo.Sources.Bluetooth;
 
 internal static class SystemProfilerBluetoothParser
 {
-    // device_not_connected entries keep a stale cached battery level, so they are never read.
-    public static IReadOnlyList<(string Name, string? Address, string? RawBattery)> ParseConnected(string json)
+    // device_not_connected entries keep a stale cached battery level, so ParseConnected never reads it.
+    public static IReadOnlyList<(string Name, string? Address, string? RawBattery)> ParseConnected(string json) =>
+        Parse(json, "device_connected", (name, device) => (name, Read(device, "device_address"), PickBattery(device)));
+
+    // Names and addresses only: a device on a USB cable is listed here while macOS still has live data for it.
+    public static IReadOnlyList<(string Name, string? Address)> ParseNotConnected(string json) =>
+        Parse(json, "device_not_connected", (name, device) => (name, Read(device, "device_address")));
+
+    private static List<T> Parse<T>(string json, string section, Func<string, JsonElement, T> select)
     {
         using var document = JsonDocument.Parse(json);
-        var devices = new List<(string Name, string? Address, string? RawBattery)>();
+        var devices = new List<T>();
 
         if (!document.RootElement.TryGetProperty("SPBluetoothDataType", out var controllers))
         {
@@ -17,16 +24,16 @@ internal static class SystemProfilerBluetoothParser
 
         foreach (var controller in controllers.EnumerateArray())
         {
-            if (!controller.TryGetProperty("device_connected", out var connected))
+            if (!controller.TryGetProperty(section, out var entries))
             {
                 continue;
             }
 
-            foreach (var entry in connected.EnumerateArray())
+            foreach (var entry in entries.EnumerateArray())
             {
                 foreach (var device in entry.EnumerateObject())
                 {
-                    devices.Add((device.Name, Read(device.Value, "device_address"), PickBattery(device.Value)));
+                    devices.Add(select(device.Name, device.Value));
                 }
             }
         }

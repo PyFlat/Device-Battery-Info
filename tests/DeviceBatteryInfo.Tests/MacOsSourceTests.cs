@@ -367,6 +367,22 @@ public sealed class SystemProfilerBluetoothParserTests
     }
 
     [Test]
+    public void Not_connected_devices_are_listed_by_name_and_address_without_a_battery()
+    {
+        var devices = SystemProfilerBluetoothParser.ParseNotConnected(
+            Json(
+                "[]",
+                """[{"Magic Keyboard":{"device_address":"1C:57:DC:87:00:E0","device_batteryLevelMain":"20%"}},{"Old buds":{}}]"""
+            )
+        );
+
+        Assert.That(
+            devices,
+            Is.EqualTo(new[] { ("Magic Keyboard", (string?)"1C:57:DC:87:00:E0"), ("Old buds", (string?)null) })
+        );
+    }
+
+    [Test]
     public void No_connected_key_means_no_devices()
     {
         Assert.That(
@@ -689,6 +705,58 @@ public sealed class MacBluetoothBatteryReaderTests
         );
 
         Assert.That(await reader.ReadRawAsync("Headset", CancellationToken.None), Is.EqualTo("70%"));
+    }
+
+    private const string KeyboardOnUsb =
+        """{"SPBluetoothDataType":[{"device_not_connected":[{"Magic Keyboard":{"device_address":"1C:57:DC:87:00:E0","device_batteryLevelMain":"20%"}}]}]}""";
+
+    [Test]
+    public async Task A_keyboard_charging_over_usb_reads_from_its_named_accessory_line()
+    {
+        using var reader = ReaderFor(
+            KeyboardOnUsb,
+            " -Magic Keyboard (id=1133576194)\t35%; charging present: true\n"
+                + " - (id=1133576194)\t34%; AC attached; not charging present: true\n"
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ListDevicesAsync(CancellationToken.None), Is.EqualTo(new[] { ("Magic Keyboard", (string?)"35%") }));
+            Assert.That(await reader.ReadStatusAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+        }
+    }
+
+    [Test]
+    public async Task A_keyboard_charging_over_usb_reads_from_ioreg_by_address()
+    {
+        using var reader = ReaderFor(
+            KeyboardOnUsb,
+            " - (id=1133576194)\t34%; AC attached; not charging present: true\n",
+            "+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"1c-57-dc-87-00-e0\"\n  \"BatteryPercent\" = 35\n  \"BatteryStatusFlags\" = 3\n"
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo("35%"));
+            Assert.That(await reader.ReadStatusAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+        }
+    }
+
+    [Test]
+    public async Task A_not_connected_device_without_a_live_entry_reads_as_nothing_despite_its_stale_level()
+    {
+        using var reader = ReaderFor(
+            KeyboardOnUsb,
+            "Now drawing from 'Battery Power'\n",
+            "+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"3c-7d-0a-5c-02-00\"\n  \"BatteryPercent\" = 54\n"
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ListDevicesAsync(CancellationToken.None), Is.Empty);
+            Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.Null);
+            Assert.That(await reader.ReadStatusAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo(BatteryStatus.Unknown));
+        }
     }
 
     [Test]
