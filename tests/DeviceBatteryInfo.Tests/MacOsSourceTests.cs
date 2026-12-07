@@ -742,6 +742,51 @@ public sealed class MacBluetoothBatteryReaderTests
         }
     }
 
+    private const string TrackpadOnUsb =
+        """{"SPBluetoothDataType":[{"device_not_connected":[{"Magic Trackpad 2":{"device_address":"3C:7D:0A:5C:02:00"}}]}]}""";
+
+    private static string TrackpadIoreg(int flags) =>
+        $"+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"3c-7d-0a-5c-02-00\"\n  \"Product\" = \"Magic Trackpad\"\n  \"Transport\" = \"USB\"\n  \"BatteryPercent\" = 54\n  \"BatteryStatusFlags\" = {flags}\n";
+
+    [Test]
+    public async Task The_ioreg_state_of_the_address_wins_over_a_conflicting_name_matched_pmset_line()
+    {
+        using var reader = ReaderFor(
+            TrackpadOnUsb,
+            "Now drawing from 'AC Power'\n - (id=1133576193)\t57%; discharging present: true\n"
+                + " -Magic Trackpad (id=1133576194)\t54%; charging present: true\n"
+                + " -Magic Trackpad 2 (id=1133576194)\t54%; AC attached; not charging present: true\n",
+            TrackpadIoreg(3)
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(await reader.ReadRawAsync("Magic Trackpad 2", CancellationToken.None), Is.EqualTo("54%"));
+            Assert.That(await reader.ReadStatusAsync("Magic Trackpad 2", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+        }
+    }
+
+    [Test]
+    public async Task An_ioreg_state_that_is_not_known_keeps_the_pmset_state()
+    {
+        using var reader = ReaderFor(
+            TrackpadOnUsb,
+            " -Magic Trackpad 2 (id=1133576194)\t54%; charging present: true\n",
+            TrackpadIoreg(7)
+        );
+
+        Assert.That(await reader.ReadStatusAsync("Magic Trackpad 2", CancellationToken.None), Is.EqualTo(BatteryStatus.Charging));
+    }
+
+    [TestCase("54%; AC attached; not charging present: true", BatteryStatus.Unknown)]
+    [TestCase("100%; AC attached; not charging present: true", BatteryStatus.Full)]
+    public async Task An_accessory_on_power_but_not_charging_is_not_discharging(string line, BatteryStatus expected)
+    {
+        using var reader = ReaderFor(TrackpadOnUsb, $" -Magic Trackpad 2 (id=1)\t{line}\n");
+
+        Assert.That(await reader.ReadStatusAsync("Magic Trackpad 2", CancellationToken.None), Is.EqualTo(expected));
+    }
+
     [Test]
     public async Task A_not_connected_device_without_a_live_entry_reads_as_nothing_despite_its_stale_level()
     {

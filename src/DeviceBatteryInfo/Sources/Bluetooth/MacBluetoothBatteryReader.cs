@@ -92,7 +92,9 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
 
         // pmset names an accessory by its HID product string, which some (Apple Magic Keyboard) leave
         // empty, so a device still without a level is matched to the IORegistry by its Bluetooth address.
-        if (_runIoregAccessories is not null && devices.Any(d => d.RawBattery is null && d.Address is not null))
+        // The ioreg entry is tied to the exact device, so its charging state also wins over a pmset line
+        // matched by name: macOS renames a trackpad on USB, leaving a stale "AC attached; not charging" line.
+        if (_runIoregAccessories is not null && devices.Any(d => d.Address is not null))
         {
             var byAddress = await ReadLevelsAsync(
                 _runIoregAccessories,
@@ -102,9 +104,13 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
             );
             devices = devices
                 .Select(d =>
-                    d.RawBattery is null && d.Address is not null
+                    d.Address is not null
                     && byAddress.GetValueOrDefault(IoregAccessoryParser.NormalizeAddress(d.Address)) is { } accessory
-                        ? d with { RawBattery = accessory.RawBattery, Status = accessory.Status }
+                        ? d with
+                        {
+                            RawBattery = d.RawBattery ?? accessory.RawBattery,
+                            Status = accessory.Status != BatteryStatus.Unknown ? accessory.Status : d.Status,
+                        }
                         : d
                 )
                 .ToList();
