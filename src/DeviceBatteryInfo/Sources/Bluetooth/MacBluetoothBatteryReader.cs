@@ -7,22 +7,26 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
     private readonly ILogger _logger;
     private readonly Func<CancellationToken, Task<string>> _runSystemProfiler;
     private readonly Func<CancellationToken, Task<string>> _runPmsetAccessories;
+    private readonly Func<CancellationToken, Task<string>>? _runIoregAccessories;
     private readonly BluetoothSnapshot _snapshot;
-    private int _accessoriesFailed;
+    private readonly FailureLatch _accessoriesFailed = new();
+    private readonly FailureLatch _ioregFailed = new();
 
     public MacBluetoothBatteryReader(ILogger logger)
-        : this(logger, RunSystemProfilerAsync, RunPmsetAccessoriesAsync) { }
+        : this(logger, RunSystemProfilerAsync, RunPmsetAccessoriesAsync, runIoregAccessories: RunIoregAccessoriesAsync) { }
 
     internal MacBluetoothBatteryReader(
         ILogger logger,
         Func<CancellationToken, Task<string>> runSystemProfiler,
         Func<CancellationToken, Task<string>> runPmsetAccessories,
-        TimeProvider? timeProvider = null
+        TimeProvider? timeProvider = null,
+        Func<CancellationToken, Task<string>>? runIoregAccessories = null
     )
     {
         _logger = logger;
         _runSystemProfiler = runSystemProfiler;
         _runPmsetAccessories = runPmsetAccessories;
+        _runIoregAccessories = runIoregAccessories;
         _snapshot = new BluetoothSnapshot(FetchAsync, timeProvider);
     }
 
@@ -37,33 +41,60 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
         CancellationToken cancellationToken
     )
     {
-        var accessories = await ReadAccessoriesAsync(cancellationToken);
-        return
-        [
-            .. SystemProfilerBluetoothParser
-                .ParseConnected(await _runSystemProfiler(cancellationToken))
-                .DistinctBy(d => d.Name, StringComparer.Ordinal)
-                .Select(d => (d.Name, d.RawBattery ?? accessories.GetValueOrDefault(d.Name))),
-        ];
+        var accessories = await ReadLevelsAsync(
+            _runPmsetAccessories,
+            PmsetAccessoryParser.Parse,
+            _accessoriesFailed,
+            cancellationToken
+        );
+        var devices = SystemProfilerBluetoothParser
+            .ParseConnected(await _runSystemProfiler(cancellationToken))
+            .DistinctBy(d => d.Name, StringComparer.Ordinal)
+            .Select(d => (d.Name, d.Address, RawBattery: d.RawBattery ?? accessories.GetValueOrDefault(d.Name)))
+            .ToList();
+
+        // pmset names an accessory by its HID product string, which some (Apple Magic Keyboard) leave
+        // empty, so a device still without a level is matched to the IORegistry by its Bluetooth address.
+        if (_runIoregAccessories is not null && devices.Any(d => d.RawBattery is null && d.Address is not null))
+        {
+            var byAddress = await ReadLevelsAsync(
+                _runIoregAccessories,
+                IoregAccessoryParser.Parse,
+                _ioregFailed,
+                cancellationToken
+            );
+            devices = devices
+                .Select(d =>
+                    d.RawBattery is null && d.Address is not null
+                        ? d with { RawBattery = byAddress.GetValueOrDefault(IoregAccessoryParser.NormalizeAddress(d.Address)) }
+                        : d
+                )
+                .ToList();
+        }
+
+        return [.. devices.Select(d => (d.Name, d.RawBattery))];
     }
 
-    private async Task<Dictionary<string, string?>> ReadAccessoriesAsync(
+    private async Task<Dictionary<string, string?>> ReadLevelsAsync(
+        Func<CancellationToken, Task<string>> run,
+        Func<string, IEnumerable<(string Key, string? RawBattery)>> parse,
+        FailureLatch failure,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            var accessories = PmsetAccessoryParser.Parse(await _runPmsetAccessories(cancellationToken));
-            Interlocked.Exchange(ref _accessoriesFailed, 0);
-            return accessories
-                .DistinctBy(a => a.Name, StringComparer.Ordinal)
-                .ToDictionary(a => a.Name, a => a.RawBattery, StringComparer.Ordinal);
+            var levels = parse(await run(cancellationToken));
+            failure.Clear();
+            return levels
+                .DistinctBy(l => l.Key, StringComparer.Ordinal)
+                .ToDictionary(l => l.Key, l => l.RawBattery, StringComparer.Ordinal);
         }
         catch (Exception exception)
             when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // The picker fetches outside the snapshot gate, so two failures can race to log.
-            if (Interlocked.Exchange(ref _accessoriesFailed, 1) == 0)
+            if (failure.TrySet())
             {
                 _logger.Warning(exception, "The Bluetooth accessory battery levels could not be read.");
             }
@@ -89,4 +120,21 @@ internal sealed class MacBluetoothBatteryReader : IBluetoothBatteryReader, IDisp
             ["-g", "accps"],
             cancellationToken
         );
+
+    private static Task<string> RunIoregAccessoriesAsync(CancellationToken cancellationToken) =>
+        ExternalProcess.RunAsync(
+            "/usr/sbin/ioreg",
+            "ioreg",
+            ["-r", "-k", "BatteryPercent", "-d", "1"],
+            cancellationToken
+        );
+
+    private sealed class FailureLatch
+    {
+        private int _failed;
+
+        public bool TrySet() => Interlocked.Exchange(ref _failed, 1) == 0;
+
+        public void Clear() => Interlocked.Exchange(ref _failed, 0);
+    }
 }

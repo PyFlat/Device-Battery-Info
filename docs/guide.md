@@ -105,7 +105,7 @@ and is documented in [Adding a device](adding-a-device.md).
 | This computer / laptop | Linux    | `/sys/class/power_supply`                | yes     | yes      |
 | Android phone          | all      | Macro Deck's own adb connection          | yes     | yes      |
 | Bluetooth audio device | Windows  | PnP battery property via cfgmgr32        | yes     | inferred |
-| Bluetooth device       | macOS    | `system_profiler` plus `pmset -g accps`  | yes     | inferred |
+| Bluetooth device       | macOS    | `system_profiler`, `pmset`, `ioreg`      | yes     | inferred |
 | Bluetooth device       | Linux    | BlueZ's `Battery1` over D-Bus (`busctl`) | yes     | inferred |
 | Other devices          | all      | HID, straight from the device            | yes     | yes      |
 
@@ -146,7 +146,8 @@ charging state.
 On macOS a Bluetooth device reports one level: its main battery, or the lower of the left and right
 earbud (the case is ignored). Connected devices that `system_profiler` lists without a battery, such as
 many Logitech mice, get their level from `pmset -g accps`, which is where macOS itself reads accessory
-batteries. Only devices that are connected right now are read, because macOS keeps a stale level for
+batteries. A device that `pmset` lists without a name (the Apple Magic Keyboard) is matched to the
+IORegistry by its Bluetooth address instead. Only devices that are connected right now are read, because macOS keeps a stale level for
 devices that are not.
 
 On Linux a Bluetooth device reports the level BlueZ publishes for it: Bluetooth LE devices with a battery
