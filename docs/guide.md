@@ -30,7 +30,8 @@ it charges. For adb and Bluetooth devices you pick the icon when adding the devi
 headset, speaker and more). On a widget's **Icons** tab you can replace the icon of any device it shows
 with one from your Macro Deck icon packs, including packs of your own images. It is drawn in its own
 colours unless you set an **icon colour** on the same tab, which recolours every device icon of the
-widget.
+widget. From Macro Deck 3.1 on, the **Set Icon Color** action changes it from a script or another
+button.
 
 ### Colours
 
