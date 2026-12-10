@@ -43,12 +43,13 @@ internal static class BatteryWidgetTypes
             },
         ];
 
-    // Lets Macro Deck's Set Background Color, Set Label Color and Set Accent Color actions reach these widgets.
+    // Lets Macro Deck's Set Background, Label, Accent and Icon Color actions reach these widgets.
     private static readonly WidgetAppearanceProperty[] Appearance =
     [
         WidgetAppearanceProperty.BackgroundColor,
         WidgetAppearanceProperty.LabelColor,
         WidgetAppearanceProperty.AccentColor,
+        WidgetAppearanceProperty.IconColor,
     ];
 
     // Runs until the user gives the widget a Short Press action of their own; their action wins.

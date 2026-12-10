@@ -288,9 +288,9 @@ Design knowledge that is not obvious from the code alone:
   them in `AppearanceProperties` so the Set Background Color / Set Label Color actions reach the
   widgets. The `custom` ring colour is stored as `accentColor` and `AccentColor` is declared too, so
   the host's Set Accent Color action recolours rings from scripts and other buttons; `ringColor` is
-  the key older widgets stored and is read only when `accentColor` is missing. `IconColor` cannot be
-  declared: the host applies only `ProviderOptionalProperties` (background, label, label colour, font,
-  accent) to a plugin widget, and `IWidgetApi` offers no way to write another key. Secondary and muted text take the text colour with alpha (`#rrggbbCC`, `#rrggbb99`, SDK
+  the key older widgets stored and is read only when `accentColor` is missing. `IconColor` is declared
+  as well (SDK and host 3.1.0, Macro Deck PR 1861): Set Icon Color writes the same `iconColor` key as the
+  Icons tab's icon colour field, and a 3.0 host ignores the declaration. Secondary and muted text take the text colour with alpha (`#rrggbbCC`, `#rrggbb99`, SDK
   beta.16) so they stay fainter over any backdrop; a reader older than beta.16 draws the role colour.
   The gauge's `TrackColor` takes `#rrggbb` only, so it is the text colour mixed 20 % into a known opaque
   background, and the theme's track over the tile face or a transparent background.

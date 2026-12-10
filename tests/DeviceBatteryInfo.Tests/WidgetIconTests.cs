@@ -122,6 +122,10 @@ public sealed class WidgetIconTests
             Assert.That(Parse("""{"iconColor":"#00aaff"}""").IconColor, Is.EqualTo("#00AAFF"));
             Assert.That(Parse("""{"iconColor":"blue"}""").IconColor, Is.Null);
             Assert.That(Parse("{}").IconColor, Is.Null);
+            Assert.That(
+                BatteryWidgetTypes.All.Select(t => t.AppearanceProperties),
+                Is.All.Contains(WidgetAppearanceProperty.IconColor)
+            );
         }
     }
 
