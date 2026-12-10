@@ -48,6 +48,7 @@ internal sealed record BatteryWidgetRow(
         [BatterySourceKind.Tablet] = Cyan,
         [BatterySourceKind.Mouse] = "#AF52DE",
         [BatterySourceKind.Keyboard] = Orange,
+        [BatterySourceKind.Trackpad] = "#FF6482",
         [BatterySourceKind.Headset] = "#FF2D55",
         [BatterySourceKind.Earbuds] = "#00C7BE",
         [BatterySourceKind.Controller] = Yellow,

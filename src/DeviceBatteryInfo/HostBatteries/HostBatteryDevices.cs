@@ -76,7 +76,7 @@ internal static class HostBatteryDevices
         kind switch
         {
             BatterySourceKind.System => BatteryDeviceKinds.Laptop,
-            BatterySourceKind.Mouse => BatteryDeviceKinds.Mouse,
+            BatterySourceKind.Mouse or BatterySourceKind.Trackpad => BatteryDeviceKinds.Mouse,
             BatterySourceKind.Keyboard => BatteryDeviceKinds.Keyboard,
             BatterySourceKind.Headset or BatterySourceKind.Earbuds => BatteryDeviceKinds.Headphones,
             BatterySourceKind.Phone => BatteryDeviceKinds.Phone,

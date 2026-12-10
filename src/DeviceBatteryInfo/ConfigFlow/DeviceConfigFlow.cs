@@ -32,6 +32,7 @@ internal sealed class DeviceConfigFlow(
         (BatterySourceKind.Speaker, Strings.ConfigFlow.Device.Kind.Options.Speaker()),
         (BatterySourceKind.Mouse, Strings.ConfigFlow.Device.Kind.Options.Mouse()),
         (BatterySourceKind.Keyboard, Strings.ConfigFlow.Device.Kind.Options.Keyboard()),
+        (BatterySourceKind.Trackpad, Strings.ConfigFlow.Device.Kind.Options.Trackpad()),
         (BatterySourceKind.Controller, Strings.ConfigFlow.Device.Kind.Options.Controller()),
         (BatterySourceKind.Pen, Strings.ConfigFlow.Device.Kind.Options.Pen()),
         (BatterySourceKind.Other, Strings.ConfigFlow.Device.Kind.Options.Other()),

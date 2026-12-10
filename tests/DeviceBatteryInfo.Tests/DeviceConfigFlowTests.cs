@@ -342,6 +342,25 @@ public sealed class DeviceConfigFlowTests
     }
 
     [Test]
+    public async Task A_trackpad_icon_is_stored_and_offered_as_a_kind()
+    {
+        var details = await PhoneDetailsStepAsync(Flow());
+        var kinds = details.NextStep!.Fields.First(f => f.Name == "kind").Options!;
+
+        var result = await RunAsync(
+            Flow(),
+            basics: new() { ["name"] = "Pad", ["category"] = "adb-phone" },
+            details: new() { ["adbAddress"] = "1.2.3.4:5555", ["kind"] = "trackpad" }
+        );
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(kinds.Select(k => k.Value), Does.Contain("trackpad"));
+            Assert.That(result.Values!["kind"].Value, Is.EqualTo("trackpad"));
+        }
+    }
+
+    [Test]
     public async Task Editing_an_adb_device_pre_selects_its_icon()
     {
         var devices = new[]

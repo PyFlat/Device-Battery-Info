@@ -13,6 +13,7 @@ internal static class DeviceGlyphs
         [BatterySourceKind.System] = Laptop(),
         [BatterySourceKind.Mouse] = Mouse(),
         [BatterySourceKind.Keyboard] = Keyboard(),
+        [BatterySourceKind.Trackpad] = Trackpad(),
         [BatterySourceKind.Headset] = Headset(),
         [BatterySourceKind.Earbuds] = Earbuds(),
         [BatterySourceKind.Phone] = Phone(),
@@ -72,6 +73,14 @@ internal static class DeviceGlyphs
 
         return path.RoundedRect(0.27, 0.57, 0.46, 0.08, 0.02, hole: true).ToString();
     }
+
+    private static string Trackpad() =>
+        new GlyphPath()
+            .RoundedRect(0.06, 0.22, 0.88, 0.56, 0.09)
+            .RoundedRect(0.12, 0.28, 0.76, 0.3, 0.04, hole: true)
+            .RoundedRect(0.12, 0.63, 0.37, 0.09, 0.03, hole: true)
+            .RoundedRect(0.51, 0.63, 0.37, 0.09, 0.03, hole: true)
+            .ToString();
 
     private static string Headset() =>
         new GlyphPath()
