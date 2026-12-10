@@ -90,7 +90,8 @@ the phone.
 - **macOS: a device from Other devices stays unavailable.** Allow Macro Deck under
   **System Settings > Privacy & Security > Input Monitoring**.
 - **A Bluetooth device shows "charging" late.** Bluetooth only reports a level, so charging is shown
-  once the level rises, which can take a few minutes.
+  once the level rises, which can take a few minutes. macOS accessories that report their own
+  charging state show it at once.
 - **A device is greyed out.** The plugin cannot read it right now. Some devices report nothing while
   they are off, asleep or charging; the notes above list them.
 

@@ -346,7 +346,9 @@ Design knowledge that is not obvious from the code alone:
   sessions. A withdrawn device (its plugin stopped) drops out of the widget until it is published again.
 - **Charging is inferred where a source cannot tell.** Bluetooth only ever reports a level, so
   `BluetoothBatterySource` fills in `Discharging` with `BatteryReading.StatusIsAssumed`; an `Unknown`
-  status counts the same. `ChargingInference` (a DI singleton like `BatteryTrendTracker`, applied by
+  status counts the same. The exception is macOS, where `MacBluetoothBatteryReader` also reads the
+  state `pmset -g accps` prints for a named accessory (or `BatteryStatusFlags` from `ioreg` for one
+  matched by address) and the source then reports it as not assumed. `ChargingInference` (a DI singleton like `BatteryTrendTracker`, applied by
   the poll loop before `BatteryRegistry.Update`) turns such a reading into `Charging` once the level is
   `MinRise` (2) points above its lowest in the last `RiseWindow` (15 min), and back on any drop below
   the peak or after `IdleTimeout` (30 min) without a rise, restarting its history so the old low cannot
@@ -400,8 +402,11 @@ Design knowledge that is not obvious from the code alone:
   keep a stale cached level; a device reports its main battery, else the lower of Left and Right, and the
   case is ignored. `MacBluetoothBatteryReader` merges `system_profiler` with `pmset -g accps`
   (accessories such as a Logitech MX mouse have a battery only in the latter; it is matched by name into
-  devices system_profiler lists as connected, so a not-connected accessory or an AirPods case entry never
-  becomes a device, and a failing accps call costs only those levels), and serves reads from a 5 second
+  devices system_profiler lists as connected, so an AirPods case entry never becomes a device, and a
+  failing accps call costs only those levels). A device system_profiler lists as not connected, which is
+  what a Magic Keyboard charging over USB becomes, is read only from a live pmset line matching its name
+  or an ioreg entry matching its address, never from its cached level (`ParseNotConnected` returns names
+  and addresses only), and is dropped when neither has it. The reader serves reads from a 5 second
   snapshot behind a semaphore so several Bluetooth sources of one poll run one process; a failed or
   cancelled fetch is never cached and each waiter fetches for itself, and the config-flow picker never
   uses the snapshot. Keep the parsers pure and tested with real captured output; the shape of a connected

@@ -107,6 +107,30 @@ public sealed class HardwareTests
     }
 
     [Test]
+    public async Task Reads_the_charging_state_of_every_bluetooth_device()
+    {
+        var reader = PlatformBluetoothReader();
+        var names = (await reader.ListDevicesAsync(CancellationToken.None)).Select(d => d.Name).ToArray();
+
+        foreach (var name in names)
+        {
+            var slot = new BatterySlot(name, name, BatterySourceKind.Other, DeviceType.Bluetooth, BluetoothFriendlyName: name);
+            try
+            {
+                var reading = await new BluetoothBatterySource(reader, slot).ReadAsync(CancellationToken.None);
+                HardwareReport.Line(
+                    $"Bluetooth {name}",
+                    $"{reading.Percent}% {reading.Status}{(reading.StatusIsAssumed ? " (assumed)" : "")}"
+                );
+            }
+            catch (InvalidOperationException exception)
+            {
+                HardwareReport.Line($"Bluetooth {name}", exception.Message);
+            }
+        }
+    }
+
+    [Test]
     public void Lists_hid_interfaces_of_every_supported_brand()
     {
         foreach (var protocol in Protocols)

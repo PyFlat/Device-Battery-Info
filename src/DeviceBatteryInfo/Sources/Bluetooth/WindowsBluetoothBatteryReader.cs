@@ -20,7 +20,16 @@ internal sealed class WindowsBluetoothBatteryReader : IBluetoothBatteryReader, I
         _listNodes = listNodes;
         _snapshot = new BluetoothSnapshot(
             cancellationToken =>
-                Task.Run(() => BluetoothPnpLevels.ByName(_listNodes()), cancellationToken),
+                Task.Run(
+                    () =>
+                        (IReadOnlyList<BluetoothDeviceReading>)
+                            [
+                                .. BluetoothPnpLevels
+                                    .ByName(_listNodes())
+                                    .Select(d => new BluetoothDeviceReading(d.Name, d.RawBattery)),
+                            ],
+                    cancellationToken
+                ),
             timeProvider,
             StringComparer.OrdinalIgnoreCase
         );

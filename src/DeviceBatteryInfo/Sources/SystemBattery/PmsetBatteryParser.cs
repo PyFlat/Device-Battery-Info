@@ -24,18 +24,8 @@ internal static partial class PmsetBatteryParser
         }
 
         var percent = Math.Clamp(int.Parse(match.Groups["percent"].Value, CultureInfo.InvariantCulture), 0, 100);
-        var state = match.Groups["state"].Value.Trim().ToLowerInvariant();
+        var status = PmsetChargeState.Parse(match.Groups["state"].Value, percent);
         var remaining = ParseRemaining(match.Groups["detail"].Value);
-
-        // Optimized Battery Charging holds a battery on AC below full without charging it.
-        var status = state switch
-        {
-            "discharging" => BatteryStatus.Discharging,
-            "charging" or "finishing charge" => BatteryStatus.Charging,
-            "charged" => BatteryStatus.Full,
-            "ac attached" => percent >= 100 ? BatteryStatus.Full : BatteryStatus.Unknown,
-            _ => BatteryStatus.Unknown,
-        };
 
         return new BatteryReading
         {
