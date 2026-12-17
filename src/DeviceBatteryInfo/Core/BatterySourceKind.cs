@@ -7,6 +7,7 @@ public enum BatterySourceKind
     System,
     Mouse,
     Keyboard,
+    Trackpad,
     Headset,
     Earbuds,
     Phone,
