@@ -180,6 +180,13 @@ internal enum BatteryNamePosition
     Inside,
 }
 
+internal enum BatteryRingStyle
+{
+    Ring,
+
+    Arc,
+}
+
 internal enum BatterySortMode
 {
     Manual,
@@ -214,7 +221,8 @@ internal sealed record BatteryWidgetOptions(
     bool LowInRed = true,
     UiThresholds? Thresholds = null,
     IReadOnlyDictionary<string, Guid>? Icons = null,
-    string? IconColor = null
+    string? IconColor = null,
+    BatteryRingStyle RingStyle = BatteryRingStyle.Ring
 )
 {
     public const string IconPackType = "icon-pack";
@@ -297,6 +305,15 @@ internal sealed record BatteryWidgetOptions(
         position == BatteryNamePosition.Inside ? NameInside : NameBelow;
 
     public bool NameInRing => NamePosition == BatteryNamePosition.Inside;
+
+    public const string RingStyleRing = "ring";
+    public const string RingStyleArc = "arc";
+
+    public static BatteryRingStyle ParseRingStyle(string? value) =>
+        value == RingStyleArc ? BatteryRingStyle.Arc : BatteryRingStyle.Ring;
+
+    public static string RingStyleValue(BatteryRingStyle style) =>
+        style == BatteryRingStyle.Arc ? RingStyleArc : RingStyleRing;
 
     public const int MinRingSize = 50;
     public const int MaxRingSize = 100;

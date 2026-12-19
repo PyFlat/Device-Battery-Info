@@ -24,6 +24,21 @@ internal static class BatteryWidgetView
     private const double GaugeInset = (BoltSize - RingThickness) / 2;
     private const double ChargingGapDegrees = 20;
 
+    // The reader's default sweep, the one Macro Deck's Gauges widget draws.
+    internal const double ArcStartAngle = -135;
+    internal const double ArcEndAngle = 135;
+    internal const double ArcThickness = 0.1;
+    internal const double ArcPercent = 0.15;
+    private const double ArcGlyph = 0.34;
+    private const double ArcGlyphAlone = 0.36;
+    private const double ArcGlyphNamed = 0.24;
+    private const double ArcGlyphNamedAlone = 0.3;
+    private const double ArcBoltShare = 0.6;
+    private const double ArcBoltGap = 0.02;
+    private static readonly double ArcEndDepth =
+        (1 - ArcThickness) / 2 * -Math.Cos(ArcEndAngle * Math.PI / 180);
+    internal static readonly double ArcPercentSlot = 1 - (2 * ArcEndDepth);
+
     // Small enough that "100%" clears the ring's inner circle.
     private const double FaceGlyph = 0.28;
     private const double FaceGlyphAlone = 0.44;
@@ -354,7 +369,9 @@ internal static class BatteryWidgetView
         Func<double> diameter = scale < 1 ? () => room() * scale : room;
         var color = row.Color(options);
         var charging = options.ShowCharging && row.Charging;
+        var arc = options.RingStyle == BatteryRingStyle.Arc;
         var gap = charging ? ChargingGapDegrees : 0;
+        var inset = arc ? 0 : GaugeInset;
 
         var layers = new List<UiElement>();
         if (options.ShowBar)
@@ -363,7 +380,7 @@ internal static class BatteryWidgetView
                 new UiStack
                 {
                     Key = "gauge-inset",
-                    Padding = OfRing(diameter, GaugeInset),
+                    Padding = OfRing(diameter, inset),
                     Children =
                     [
                         new UiGauge
@@ -371,18 +388,22 @@ internal static class BatteryWidgetView
                             Key = "gauge",
                             Fill = true,
                             Level = row.Level,
-                            StartAngle = gap,
-                            EndAngle = 360 - gap,
+                            StartAngle = arc ? ArcStartAngle : gap,
+                            EndAngle = arc ? ArcEndAngle : 360 - gap,
                             LevelColor = color,
                             TrackColor = TrackColor(options),
-                            Thickness = OfRing(diameter, RingThickness, 1 / (1 - (2 * GaugeInset))),
+                            Thickness = OfRing(
+                                diameter,
+                                arc ? ArcThickness : RingThickness,
+                                1 / (1 - (2 * inset))
+                            ),
                         },
                     ],
                 }
             );
         }
 
-        if (charging)
+        if (charging && !arc)
         {
             layers.Add(
                 new UiStack
@@ -397,41 +418,42 @@ internal static class BatteryWidgetView
         }
 
         var nameInside = innerName is not null;
+        var glyphSize = (arc, showPercent, nameInside) switch
+        {
+            (false, true, true) => FaceGlyphNamed,
+            (false, false, true) => FaceGlyphNamedAlone,
+            (false, true, false) => FaceGlyph,
+            (false, false, false) => FaceGlyphAlone,
+            (true, true, true) => ArcGlyphNamed,
+            (true, false, true) => ArcGlyphNamedAlone,
+            (true, true, false) => ArcGlyph,
+            (true, false, false) => ArcGlyphAlone,
+        };
+        var glyph = DeviceIcon("glyph", row, color, options.IconColor, RingPart(diameter, glyphSize));
         var face = new List<UiElement>
         {
-            DeviceIcon(
-                "glyph",
-                row,
-                color,
-                options.IconColor,
-                RingPart(
-                    diameter,
-                    (showPercent, nameInside) switch
-                    {
-                        (true, true) => FaceGlyphNamed,
-                        (false, true) => FaceGlyphNamedAlone,
-                        (true, false) => FaceGlyph,
-                        _ => FaceGlyphAlone,
-                    }
-                )
-            ),
+            arc && charging ? BoltBesideGlyph(glyph, color, diameter, glyphSize) : glyph,
         };
-        if (showPercent)
+
+        var percent = showPercent
+            ? new UiTextRun
+            {
+                Key = "pct",
+                Text = row.PercentText(),
+                Size = arc
+                    ? OfRing(diameter, ArcPercent, 1 / ArcPercentSlot)
+                    : OfRing(diameter, FacePercent),
+                Weight = UiComponentTextWeights.SemiBold,
+                Role = PercentRole(row),
+                Color = TextColor(options, PercentRole(row)),
+                Align = UiComponentAlignments.Center,
+                MaxLines = 1,
+                Wrap = false,
+            }
+            : null;
+        if (percent is not null && !arc)
         {
-            face.Add(
-                new UiTextRun
-                {
-                    Key = "pct",
-                    Text = row.PercentText(),
-                    Size = OfRing(diameter, FacePercent),
-                    Weight = UiComponentTextWeights.SemiBold,
-                    Role = PercentRole(row),
-                    Color = TextColor(options, PercentRole(row)),
-                    Align = UiComponentAlignments.Center,
-                    MaxLines = 1,
-                    Wrap = false,
-                }
-            );
+            face.Add(percent);
         }
 
         // The bottom line is where the inner circle is narrowest, so the name gets a capped width
@@ -476,6 +498,32 @@ internal static class BatteryWidgetView
             }
         );
 
+        // A slot centred on the height of the arc ends, so the percentage sits between them.
+        if (percent is not null && arc)
+        {
+            layers.Add(
+                new UiStack
+                {
+                    Key = "pct-lane",
+                    Direction = UiComponentDirections.Vertical,
+                    Justify = UiComponentJustify.End,
+                    Align = UiComponentAlignments.Center,
+                    Children =
+                    [
+                        new UiStack
+                        {
+                            Key = "pct-slot",
+                            MainSize = OfRing(diameter, ArcPercentSlot),
+                            Direction = UiComponentDirections.Vertical,
+                            Justify = UiComponentJustify.Center,
+                            Align = UiComponentAlignments.Center,
+                            Children = [percent],
+                        },
+                    ],
+                }
+            );
+        }
+
         return new UiModifier
         {
             Key = "ring",
@@ -494,6 +542,31 @@ internal static class BatteryWidgetView
                     })
                     : new UiFrame { AspectRatio = 1 },
             Child = new UiLayer { Key = "ring-layers", Children = layers },
+        };
+    }
+
+    private static UiStack BoltBesideGlyph(
+        UiElement glyph,
+        string color,
+        Func<double> diameter,
+        double glyphSize
+    )
+    {
+        var bolt = RingPart(diameter, glyphSize * ArcBoltShare);
+        return new UiStack
+        {
+            Key = "glyph-row",
+            Direction = UiComponentDirections.Horizontal,
+            Justify = UiComponentJustify.Center,
+            Align = UiComponentAlignments.Center,
+            Gap = OfRing(diameter, ArcBoltGap),
+            Children =
+            [
+                Glyph("bolt", DeviceGlyphs.Bolt, color, bolt),
+                glyph,
+                // Keeps the icon centred.
+                new UiStack { Key = "bolt-mirror", MainSize = UiSize.From(bolt) },
+            ],
         };
     }
 

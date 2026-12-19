@@ -185,11 +185,15 @@ Design knowledge that is not obvious from the code alone:
   `UiView`. A widget `config` surface is served by this plugin's own `IUiProvider.CreateSessionAsync`
   (kind `"config"`, `entryPoint == "widget-config"`), not by the hosting config-flow path.
   `BatteryWidgetConfigView` follows the host's own Action Button form: `UiTabs` (Devices, Icons, and Appearance
-  with the display switches under a "Show" heading) and `Segmented` choices whose `UiOption.Icon` names a `UiIcons` value for short icon choices.
+  ordered by topic: layout and ring shape, then the display switches under a "Show" heading, then the
+  colour fields under a "Colours" heading right above the host's own appearance section) and `Segmented`
+  choices whose `UiOption.Icon` names a `UiIcons` value for short icon choices.
   The properties pane beside the actions editor is narrow (about 280 px): a switch in a row wraps its
   label and stacks it above the switch, and one whose row partner is hidden jumps to the right, so every
   switch gets its own line and only small segmented controls share a `UiConfigStack` row
-  (`Wrap = false`, `RowWeight = 1` each). Two segmented controls in one row must both be icon-only or
+  (`Wrap = false`, `RowWeight = 1` each). A segmented control only fills the width inside such a row,
+  and only inputs carry `VisibleWhen` (`UiConfigStack` has none), so a row whose fields are all hidden
+  still takes a gap: `ring-style-row` and `name-position-row` leave one in the panel's list layout. Two segmented controls in one row must both be icon-only or
   both text: the host pads a strip of icon-only options differently, so a mixed pair never lines up. Keep labels and option names short enough not to truncate at that width. Tabs and rows
   only change rendering: the values stay in the session's `UiState`, and a field's node id stays its bare
   key, which is what a `VisibleWhen` resolves against (only an object or array input starts a scope).
@@ -222,6 +226,16 @@ Design knowledge that is not obvious from the code alone:
   The ring fills its slot, so `ringSize` (50-100 %, default 100) shrinks a ring by capping its frame
   (`MaxWidth`/`MaxHeight`) at that share of the full ring; at 100 % the frame stays uncapped, so
   existing widgets render as before.
+  `ringStyle: "arc"` (default `"ring"`, so existing widgets keep the full ring) draws the gauge as the
+  reader's default sweep, `-135` to `135`, open at the bottom like the host's Gauges widget, with no
+  inset and `ArcThickness` 0.1 of the diameter. The percentage leaves the face for a `pct-lane` layer:
+  its `pct-slot` reaches from the bottom as far above the arc ends as below them, so the text is centred
+  on the height of the two ends (at the bottom edge it read as if the circle carried on). The charging
+  bolt leaves the top: it sits left of the glyph in a `glyph-row` whose empty `bolt-mirror` slot on the
+  right keeps the glyph centred, so nothing moves when charging starts or stops. The percentage must clear the rounded ends (centre radius
+  `(1 - ArcThickness) / 2` at 135 degrees, minus half a stroke); `ArcPercent` is sized so the widest
+  text, `100%`, does with room to spare, and a test checks it, so a thicker stroke or a narrower gap
+  means a smaller `ArcPercent`.
   `namePosition: "inside"` puts the name in the face under the percentage (the panel only with
   `showNames`): the glyph shrinks (`FaceGlyphNamed`), and the name sits in a `UiModifier` whose
   `MaxWidth` keeps its corners within the inner circle's chord at the bottom of the face, with a

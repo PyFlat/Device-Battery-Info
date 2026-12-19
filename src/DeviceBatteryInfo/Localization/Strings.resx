@@ -177,8 +177,11 @@
     <data name="Widgets.Config.Layout.List" xml:space="preserve">
         <value>List</value>
     </data>
+    <data name="Widgets.Config.Colors.Heading" xml:space="preserve">
+        <value>Colours</value>
+    </data>
     <data name="Widgets.Config.Colors.Label" xml:space="preserve">
-        <value>Colors</value>
+        <value>Scheme</value>
     </data>
     <data name="Widgets.Config.Colors.LevelsCharging" xml:space="preserve">
         <value>Level, cyan when charging</value>
@@ -248,6 +251,15 @@
     </data>
     <data name="Widgets.Config.RingSize.Label" xml:space="preserve">
         <value>Ring size (%)</value>
+    </data>
+    <data name="Widgets.Config.RingStyle.Label" xml:space="preserve">
+        <value>Ring style</value>
+    </data>
+    <data name="Widgets.Config.RingStyle.Ring" xml:space="preserve">
+        <value>Ring</value>
+    </data>
+    <data name="Widgets.Config.RingStyle.Arc" xml:space="preserve">
+        <value>Arc</value>
     </data>
     <data name="Widgets.Config.NamePosition.Label" xml:space="preserve">
         <value>Device name</value>

@@ -62,7 +62,7 @@ internal static class BatteryWidgetTypes
             : default;
 
     private const string DefaultData =
-        """{"sourceIds":[],"showBar":true,"showPercent":true,"showCharging":true,"showTimeToFull":true,"showTrend":true,"lowThreshold":20,"sort":"manual","title":"","layout":"rings","showNames":false,"colors":"levels-charging","listAlign":"top","showRingTrend":false,"ringSize":100,"namePosition":"below","accentColor":"#FFFFFF","lowInRed":true}""";
+        """{"sourceIds":[],"showBar":true,"showPercent":true,"showCharging":true,"showTimeToFull":true,"showTrend":true,"lowThreshold":20,"sort":"manual","title":"","layout":"rings","showNames":false,"colors":"levels-charging","listAlign":"top","showRingTrend":false,"ringSize":100,"ringStyle":"ring","namePosition":"below","accentColor":"#FFFFFF","lowInRed":true}""";
 
     private const string Schema = """
         {
@@ -91,6 +91,12 @@ internal static class BatteryWidgetTypes
               "maximum": 100,
               "default": 100,
               "description": "The ring's size in percent of the room it has. The list layout has no ring."
+            },
+            "ringStyle": {
+              "type": "string",
+              "enum": ["ring", "arc"],
+              "default": "ring",
+              "description": "The ring's shape: a full ring with the bolt in a gap at the top while charging, or an arc open at the bottom like Macro Deck's Gauges widget, with the percentage in that gap and the bolt beside the icon."
             },
             "namePosition": {
               "type": "string",
