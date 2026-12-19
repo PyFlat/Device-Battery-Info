@@ -156,6 +156,52 @@ public sealed class PmsetAccessoryParserTests
 }
 
 [TestFixture]
+public sealed class IoregAccessoryParserTests
+{
+    private const string Output = """
+        +-o AppleDeviceManagementHIDEventService  <class AppleDeviceManagementHIDEventService, id 0x100054111>
+            {
+              "DeviceAddress" = "3c-7d-0a-5c-02-00"
+              "Product" = "Magic Trackpad 2"
+              "BatteryPercent" = 54
+            }
+        +-o AppleDeviceManagementHIDEventService  <class AppleDeviceManagementHIDEventService, id 0x1000563d5>
+            {
+              "DeviceAddress" = "1c-57-dc-87-00-e0"
+              "Product" = ""
+              "BatteryPercent" = 32
+            }
+        """;
+
+    [Test]
+    public void Reads_each_accessory_by_its_normalized_address()
+    {
+        Assert.That(
+            IoregAccessoryParser.Parse(Output),
+            Is.EqualTo(new[] { ("3C7D0A5C0200", (string?)"54%"), ("1C57DC8700E0", (string?)"32%") })
+        );
+    }
+
+    [Test]
+    public void An_accessory_without_an_address_is_skipped()
+    {
+        Assert.That(
+            IoregAccessoryParser.Parse("+-o AppleHSBluetoothDevice\n  \"BatteryPercent\" = 80\n"),
+            Is.Empty
+        );
+    }
+
+    [Test]
+    public void Profiler_and_ioreg_addresses_normalize_to_the_same_key()
+    {
+        Assert.That(
+            IoregAccessoryParser.NormalizeAddress("1C:57:DC:87:00:E0"),
+            Is.EqualTo(IoregAccessoryParser.NormalizeAddress("1c-57-dc-87-00-e0"))
+        );
+    }
+}
+
+[TestFixture]
 public sealed class SystemProfilerBluetoothParserTests
 {
     private const string Nbsp = " ";
@@ -173,7 +219,7 @@ public sealed class SystemProfilerBluetoothParserTests
             Json($$$"""[{"Headset":{"device_batteryLevelMain":"85{{{Nbsp}}}%","device_minorType":"Headphones"}}]""")
         );
 
-        Assert.That(devices, Is.EqualTo(new[] { ("Headset", (string?)$"85{Nbsp}%") }));
+        Assert.That(devices, Is.EqualTo(new[] { ("Headset", (string?)null, (string?)$"85{Nbsp}%") }));
         Assert.That(BluetoothBatteryParser.ParsePercent(devices[0].RawBattery), Is.EqualTo(85));
     }
 
@@ -216,7 +262,7 @@ public sealed class SystemProfilerBluetoothParserTests
             Json("""[{"Speaker":{"device_address":"AA:BB:CC:DD:EE:FF"}}]""")
         );
 
-        Assert.That(devices, Is.EqualTo(new[] { ("Speaker", (string?)null) }));
+        Assert.That(devices, Is.EqualTo(new[] { ("Speaker", (string?)"AA:BB:CC:DD:EE:FF", (string?)null) }));
     }
 
     [Test]
@@ -413,6 +459,57 @@ public sealed class MacBluetoothBatteryReaderTests
         var devices = await reader.ListDevicesAsync(CancellationToken.None);
 
         Assert.That(devices, Is.EqualTo(new[] { ("Headset", (string?)"70%") }));
+    }
+
+    [Test]
+    public async Task A_device_pmset_lists_without_a_name_takes_its_level_from_ioreg_by_address()
+    {
+        var runner = new Runner((_, _) =>
+            Task.FromResult(
+                """{"SPBluetoothDataType":[{"device_connected":[{"Magic Keyboard":{"device_address":"1C:57:DC:87:00:E0","device_minorType":"Keyboard"}}]}]}"""
+            )
+        );
+        using var reader = new MacBluetoothBatteryReader(
+            Serilog.Core.Logger.None,
+            runner.RunAsync,
+            _ => Task.FromResult("Now drawing from 'AC Power'\n - (id=1133576192)\t32%; discharging present: true\n"),
+            runIoregAccessories: _ =>
+                Task.FromResult("+-o AppleDeviceManagementHIDEventService\n  \"DeviceAddress\" = \"1c-57-dc-87-00-e0\"\n  \"BatteryPercent\" = 32\n")
+        );
+
+        Assert.That(await reader.ReadRawAsync("Magic Keyboard", CancellationToken.None), Is.EqualTo("32%"));
+    }
+
+    [Test]
+    public async Task Ioreg_is_not_run_when_every_device_already_has_a_level()
+    {
+        var ioreg = new Runner((_, _) => Task.FromResult(""));
+        using var reader = new MacBluetoothBatteryReader(
+            Serilog.Core.Logger.None,
+            new Runner((_, _) => Task.FromResult(Connected)).RunAsync,
+            NoAccessories,
+            runIoregAccessories: ioreg.RunAsync
+        );
+
+        await reader.ListDevicesAsync(CancellationToken.None);
+
+        Assert.That(ioreg.Calls, Is.Zero);
+    }
+
+    [Test]
+    public async Task A_failing_ioreg_leaves_the_device_without_a_level()
+    {
+        var runner = new Runner((_, _) =>
+            Task.FromResult("""{"SPBluetoothDataType":[{"device_connected":[{"Keyboard":{"device_address":"AA:BB:CC:DD:EE:FF"}}]}]}""")
+        );
+        using var reader = new MacBluetoothBatteryReader(
+            Serilog.Core.Logger.None,
+            runner.RunAsync,
+            NoAccessories,
+            runIoregAccessories: _ => throw new InvalidOperationException("ioreg exited with 1")
+        );
+
+        Assert.That(await reader.ReadRawAsync("Keyboard", CancellationToken.None), Is.Null);
     }
 
     [Test]

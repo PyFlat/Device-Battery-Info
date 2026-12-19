@@ -5,10 +5,10 @@ namespace DeviceBatteryInfo.Sources.Bluetooth;
 internal static class SystemProfilerBluetoothParser
 {
     // device_not_connected entries keep a stale cached battery level, so they are never read.
-    public static IReadOnlyList<(string Name, string? RawBattery)> ParseConnected(string json)
+    public static IReadOnlyList<(string Name, string? Address, string? RawBattery)> ParseConnected(string json)
     {
         using var document = JsonDocument.Parse(json);
-        var devices = new List<(string Name, string? RawBattery)>();
+        var devices = new List<(string Name, string? Address, string? RawBattery)>();
 
         if (!document.RootElement.TryGetProperty("SPBluetoothDataType", out var controllers))
         {
@@ -26,7 +26,7 @@ internal static class SystemProfilerBluetoothParser
             {
                 foreach (var device in entry.EnumerateObject())
                 {
-                    devices.Add((device.Name, PickBattery(device.Value)));
+                    devices.Add((device.Name, Read(device.Value, "device_address"), PickBattery(device.Value)));
                 }
             }
         }
