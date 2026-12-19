@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Serilog;
@@ -20,7 +21,7 @@ public sealed class BatteryPollingService(
     private readonly IOptionsMonitor<BatteryPluginOptions> _options = options;
     private readonly ILogger _logger = logger.ForContext<BatteryPollingService>();
     private readonly SemaphoreSlim _wake = new(0, 1);
-    private readonly Dictionary<string, bool> _lastFailed = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, bool> _lastFailed = new(StringComparer.Ordinal);
 
     // Raised once after every poll cycle, so a listener can batch everything the cycle changed.
     public event EventHandler? Polled;
