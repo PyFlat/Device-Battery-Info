@@ -215,6 +215,52 @@ public sealed class HostBatteryPublisherTests
         Assert.That(setup.Context.Publishes, Has.Count.EqualTo(1));
     }
 
+    [Test]
+    public async Task A_failed_publish_is_retried_on_the_next_sync()
+    {
+        var setup = new Setup();
+        var context = new FlakyContext(setup.Context) { Fail = true };
+        setup.Read("mouse", BatteryReading.FromPercent(80, BatteryStatus.Discharging));
+
+        await setup.Publisher.AttachAsync(context, CancellationToken.None);
+        await setup.Publisher.SyncAsync(CancellationToken.None);
+        Assert.That(setup.Context.Publishes, Is.Empty);
+
+        context.Fail = false;
+        await setup.Publisher.SyncAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(context.Attempts, Is.EqualTo(3));
+            Assert.That(setup.Context.Publishes, Has.Count.EqualTo(1));
+            Assert.That(setup.Context.Devices[MouseId].LevelPercent, Is.EqualTo(80));
+        }
+    }
+
+    private sealed class FlakyContext(FakeBatteryProviderContext inner) : IBatteryProviderContext
+    {
+        public bool Fail { get; set; }
+
+        public int Attempts { get; private set; }
+
+        public Task PublishAsync(
+            IReadOnlyList<BatteryDevice> devices,
+            CancellationToken cancellationToken
+        )
+        {
+            Attempts++;
+            return Fail
+                ? throw new InvalidOperationException("The host did not answer.")
+                : inner.PublishAsync(devices, cancellationToken);
+        }
+
+        public Task PublishAsync(BatteryDevice device, CancellationToken cancellationToken) =>
+            PublishAsync([device], cancellationToken);
+
+        public Task RemoveAsync(string deviceId, CancellationToken cancellationToken) =>
+            inner.RemoveAsync(deviceId, cancellationToken);
+    }
+
     [TestCase(BatterySourceKind.System, BatteryDeviceKinds.Laptop)]
     [TestCase(BatterySourceKind.Headset, BatteryDeviceKinds.Headphones)]
     [TestCase(BatterySourceKind.Earbuds, BatteryDeviceKinds.Headphones)]
