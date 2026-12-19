@@ -72,6 +72,8 @@ internal sealed class HidChannel(
 
     public Task<byte[]> GetFeatureAsync(byte reportId, CancellationToken cancellationToken) =>
         transport.GetFeatureAsync(DevicePath, reportId, budget ?? ReadBudget, cancellationToken);
+
+    public IReportStream OpenReportStream() => transport.OpenReportStream(DevicePath);
 }
 
 // Subclass it, list the devices and implement ReadAsync. Finding the device is done for you.
@@ -101,6 +103,11 @@ internal abstract class HidProtocol(
     // How long one read (and the interface probe) may wait. Override for a device that only reports
     // on its own schedule, slower than the default budgets.
     public virtual TimeSpan? ReadBudget => null;
+
+    // True when HidFamily should re-resolve a cached path if an earlier ProductId appears for this unit.
+    public virtual bool PreferEarlierProductId => false;
+
+    public virtual void OnPathSwitched(string previousPath, string nextPath) { }
 
     public abstract IReadOnlyList<HidDeviceInfo> Devices { get; }
 

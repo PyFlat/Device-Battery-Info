@@ -1,8 +1,10 @@
+using System.Collections.Concurrent;
 using DeviceBatteryInfo.Actions;
 using DeviceBatteryInfo.ConfigFlow;
 using DeviceBatteryInfo.Core;
 using DeviceBatteryInfo.HostBatteries;
 using DeviceBatteryInfo.Sources.KdeConnect;
+using DeviceBatteryInfo.Sources.Keychron;
 using DeviceBatteryInfo.Variables;
 using MacroDeck.Localization;
 using MacroDeck.Plugin.Hosting.Integrations.HostApis;
@@ -26,6 +28,7 @@ public sealed partial class BatteryIntegration(
     DeviceAccessProblems accessProblems,
     HostBatteryPublisher hostBatteries,
     KdeConnectAddressBook kdeConnectAddresses,
+    KeychronReadingStore keychronReadings,
     ILogger logger
 ) : IPluginIntegration, IVariableProvider, IEventProvider, IConfigFlowProvider
 {
@@ -45,7 +48,11 @@ public sealed partial class BatteryIntegration(
     private readonly DeviceAccessProblems _accessProblems = accessProblems;
     private readonly HostBatteryPublisher _hostBatteries = hostBatteries;
     private readonly KdeConnectAddressBook _kdeConnectAddresses = kdeConnectAddresses;
+    private readonly KeychronReadingStore _keychronReadings = keychronReadings;
     private readonly ILogger _logger = logger.ForContext<BatteryIntegration>();
+    private readonly ConcurrentDictionary<string, BatteryReading> _lastEventReadings = new(
+        StringComparer.Ordinal
+    );
 
     private IIntegrationContext? _context;
     private IVariableSink? _sink;
@@ -63,6 +70,7 @@ public sealed partial class BatteryIntegration(
     {
         _context = context;
         _kdeConnectAddresses.Attach(context.Storage);
+        _keychronReadings.Attach(context.Storage);
         AttachBatteryCatalog(context.Batteries);
 
         _registry.Changed -= OnSnapshotChanged;
@@ -100,6 +108,7 @@ public sealed partial class BatteryIntegration(
         _catalog.Changed -= OnDeviceCatalogChanged;
         DetachBatteryCatalog();
         _kdeConnectAddresses.Detach();
+        _keychronReadings.Detach();
         _context = null;
         _sink = null;
         _catalogDevices = null;
@@ -360,21 +369,44 @@ public sealed partial class BatteryIntegration(
 
         if (e.Current is not { } current)
         {
+            if (e.Previous is { } removed)
+            {
+                _lastEventReadings.TryRemove(removed.Id, out _);
+            }
+
             return;
         }
 
-        PublishEvents(e.Previous?.Reading, current);
+        PublishEvents(current);
         PushVariables(current);
     }
 
-    private void PublishEvents(BatteryReading? previous, BatterySnapshot current)
+    private void PublishEvents(BatterySnapshot current)
     {
         if (_context is null)
         {
             return;
         }
 
+        // Stale readings never fire events or replace a live baseline, but a restored startup percent
+        // seeds the low-battery baseline so waking below 20% does not re-fire battery-low.
+        if (current.IsStale)
+        {
+            if (current.Reading.Percent is { } stalePercent)
+            {
+                _lastEventReadings.TryAdd(
+                    current.Id,
+                    new BatteryReading { Percent = stalePercent }
+                );
+            }
+
+            return;
+        }
+
         var now = current.Reading;
+        _lastEventReadings.TryGetValue(current.Id, out var previous);
+        _lastEventReadings[current.Id] = now;
+
         if (now.IsCharging && previous?.IsCharging != true)
         {
             Publish(ChargingStartedEventId, current);

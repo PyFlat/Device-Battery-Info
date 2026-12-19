@@ -7,6 +7,7 @@ using DeviceBatteryInfo.Sources.KdeConnect;
 using DeviceBatteryInfo.Sources.Asus;
 using DeviceBatteryInfo.Sources.Aula;
 using DeviceBatteryInfo.Sources.Corsair;
+using DeviceBatteryInfo.Sources.Keychron;
 using DeviceBatteryInfo.Sources.Logitech;
 using DeviceBatteryInfo.Sources.Mchose;
 using DeviceBatteryInfo.Sources.Rapoo;
@@ -39,6 +40,7 @@ public sealed class HardwareTests
         new SteelSeriesProtocol(),
         new MchoseProtocol(),
         new AsusProtocol(),
+        new KeychronProtocol(),
     ];
 
     [SetUp]
@@ -498,6 +500,86 @@ public sealed class HardwareTests
         }
 
         Assume.That(read, Is.GreaterThan(0), "No Logitech device with a battery voltage is connected.");
+    }
+
+    [Test]
+    public async Task Listens_for_keychron_battery_reports()
+    {
+        var transport = new HidSharpTransport(Serilog.Core.Logger.None);
+        using var protocol = new KeychronProtocol(transport, null, null, Serilog.Core.Logger.None);
+        var candidates = protocol
+            .Devices.SelectMany(d => d.ProductIds)
+            .SelectMany(productId =>
+                transport.FindCandidates(protocol.VendorId, productId, interfaceNumber: null, 0)
+            )
+            .Where(c =>
+                !c.CouldNotOpen
+                && c.OutputReportLength >= protocol.ReportLength
+                && c.HasUsage(protocol.UsagePage, protocol.Usage)
+            )
+            .ToArray();
+        Assume.That(candidates, Is.Not.Empty, "No Keychron mouse or receiver is connected.");
+
+        foreach (var candidate in candidates)
+        {
+            HardwareReport.Line(
+                $"Keychron ({candidate.ProductId:X4})",
+                $"{candidate.ProductName} interface {candidate.InterfaceNumber} usage {candidate.UsagePage:X4}:{candidate.Usage:X4}"
+            );
+        }
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var observed = 0;
+        var tasks = candidates.Select(candidate =>
+            Task.Run(
+                () =>
+                {
+                    using var stream = transport.OpenReportStream(candidate.Path);
+                    while (!cts.IsCancellationRequested)
+                    {
+                        var report = stream.Read(TimeSpan.FromMilliseconds(250));
+                        if (report is null || !KeychronProtocol.IsStatusReport(report))
+                        {
+                            continue;
+                        }
+
+                        var parsed = KeychronProtocol.TryParseStatus(report);
+                        if (parsed is null)
+                        {
+                            continue;
+                        }
+
+                        Interlocked.Increment(ref observed);
+                        var hex = string.Join(
+                            " ",
+                            report.Take(10).Select(b =>
+                                b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)
+                            )
+                        );
+                        var summary = parsed switch
+                        {
+                            { IsDisconnected: true } => "asleep/disconnected",
+                            { Reading: { } r } =>
+                                $"{r.Percent?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "-"}% {r.Status}",
+                            _ => "ignored",
+                        };
+                        HardwareReport.Line(
+                            $"Keychron {candidate.ProductId:X4} {DateTime.Now:HH:mm:ss}",
+                            $"{hex} = {summary}"
+                        );
+                        return;
+                    }
+                },
+                CancellationToken.None
+            )
+        );
+
+        await Task.WhenAll(tasks);
+
+        if (Volatile.Read(ref observed) == 0)
+        {
+            Assert.Inconclusive("No Keychron 0xB6 status report arrived within 12 seconds.");
+        }
     }
 
     // Stands in for Razer Synapse polling the same control interface.

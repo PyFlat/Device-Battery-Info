@@ -79,6 +79,8 @@ internal interface IHidTransport
         TimeSpan budget,
         CancellationToken cancellationToken
     ) => throw new NotSupportedException();
+
+    IReportStream OpenReportStream(string devicePath) => throw new NotSupportedException();
 }
 
 internal sealed partial class HidSharpTransport : IHidTransport
@@ -451,7 +453,9 @@ internal sealed partial class HidSharpTransport : IHidTransport
             cancellationToken
         );
 
-    private static IReportStream OpenReportStream(string devicePath)
+    public IReportStream OpenReportStream(string devicePath) => OpenPlatformReportStream(devicePath);
+
+    private static IReportStream OpenPlatformReportStream(string devicePath)
     {
         if (OperatingSystem.IsMacOS())
         {
