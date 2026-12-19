@@ -142,6 +142,19 @@ internal static class BatteryWidgetPreviews
     public static UiElement PanelNamesInRings() =>
         PanelOf(BatteryWidgetSamples.PanelNamesInRings());
 
+    [UiPreview("Tile - arc", View = nameof(BatteryWidgetView), Profile = UiPreviewProfiles.Widget)]
+    public static UiElement TileArc() => TileOf(BatteryWidgetSamples.TileArc());
+
+    [UiPreview(
+        "Tile - arc, name inside",
+        View = nameof(BatteryWidgetView),
+        Profile = UiPreviewProfiles.Widget
+    )]
+    public static UiElement TileArcNameInside() => TileOf(BatteryWidgetSamples.TileArcNameInside());
+
+    [UiPreview("Panel - arcs", View = nameof(BatteryWidgetView), Profile = UiPreviewProfiles.Widget)]
+    public static UiElement PanelArcs() => PanelOf(BatteryWidgetSamples.PanelArcs());
+
     [UiPreview(
         "Panel - black and white",
         View = nameof(BatteryWidgetView),

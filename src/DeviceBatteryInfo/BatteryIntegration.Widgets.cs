@@ -415,6 +415,12 @@ public sealed partial class BatteryIntegration : IWidgetTypeProvider, IUiProvide
                 ? BatteryWidgetOptions.ParseNamePosition(namePositionValue.GetString())
                 : BatteryNamePosition.Below;
 
+        var ringStyle =
+            obj.TryGetProperty("ringStyle", out var ringStyleValue)
+            && ringStyleValue.ValueKind == JsonValueKind.String
+                ? BatteryWidgetOptions.ParseRingStyle(ringStyleValue.GetString())
+                : BatteryRingStyle.Ring;
+
         // Macro Deck's Set Accent Color action writes accentColor; ringColor is what older widgets stored.
         var ringColor =
             HexColor(obj, "accentColor") ?? HexColor(obj, "ringColor") ?? BatteryWidgetRow.White;
@@ -454,7 +460,8 @@ public sealed partial class BatteryIntegration : IWidgetTypeProvider, IUiProvide
             Flag("lowInRed", true),
             thresholds,
             icons,
-            HexColor(obj, "iconColor")
+            HexColor(obj, "iconColor"),
+            ringStyle
         );
     }
 

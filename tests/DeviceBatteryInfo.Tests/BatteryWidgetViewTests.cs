@@ -198,7 +198,7 @@ public sealed class BatteryWidgetViewTests
                 r.Declaration.Id.Contains(nameof(BatteryWidgetPreviews), StringComparison.Ordinal)
             )
             .ToArray();
-        Assert.That(ours, Has.Length.EqualTo(22));
+        Assert.That(ours, Has.Length.EqualTo(25));
         using (Assert.EnterMultipleScope())
         {
             Assert.That(
@@ -410,6 +410,120 @@ public sealed class BatteryWidgetViewTests
         }
     }
 
+    [TestCase(BatteryWidgetTypes.TileId)]
+    [TestCase(BatteryWidgetTypes.PanelId)]
+    public void The_arc_opens_at_the_bottom_and_keeps_the_icon_centred_beside_the_bolt(string widgetId)
+    {
+        var model =
+            widgetId == BatteryWidgetTypes.TileId
+                ? BatteryWidgetSamples.TileArc()
+                : BatteryWidgetSamples.PanelArcs();
+        var nodes = Nodes(TreeJson(widgetId, model));
+        var ringIds = nodes.Keys.Where(id => !id.Contains(".wide.", StringComparison.Ordinal)).ToArray();
+        var gauge = nodes[ringIds.First(id => id.EndsWith(".gauge", StringComparison.Ordinal))]!;
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(gauge["properties"]!["startAngle"]!.GetValue<double>(), Is.EqualTo(-135));
+            Assert.That(gauge["properties"]!["endAngle"]!.GetValue<double>(), Is.EqualTo(135));
+            Assert.That(ringIds, Has.None.EndsWith(".bolt-lane"));
+            Assert.That(ringIds, Has.Some.EndsWith(".glyph-row.bolt"));
+            Assert.That(ringIds, Has.Some.EndsWith(".glyph-row.bolt-mirror"));
+            Assert.That(ringIds.Where(id => id.EndsWith(".pct", StringComparison.Ordinal)), Is.All.EndsWith(".pct-lane.pct-slot.pct"));
+        }
+    }
+
+    [TestCase(BatteryWidgetTypes.TileId)]
+    [TestCase(BatteryWidgetTypes.PanelId)]
+    public void The_arc_percentage_keeps_its_size_of_the_whole_ring_inside_its_slot(string widgetId)
+    {
+        var model =
+            widgetId == BatteryWidgetTypes.TileId
+                ? BatteryWidgetSamples.TileArc()
+                : BatteryWidgetSamples.PanelArcs();
+        var nodes = Nodes(TreeJson(widgetId, model));
+        var percents = nodes.Keys.Where(id => id.EndsWith(".pct-slot.pct", StringComparison.Ordinal)).ToArray();
+
+        Assert.That(percents, Is.Not.Empty);
+        foreach (var id in percents)
+        {
+            var share = nodes[id]["properties"]!["size"]!["ofParent"]!.GetValue<double>();
+            for (var parent = id[..id.LastIndexOf('.')]; !parent.EndsWith(".ring-layers", StringComparison.Ordinal); parent = parent[..parent.LastIndexOf('.')])
+            {
+                share *= nodes[parent]["properties"]?["mainSize"]?["ofParent"]?.GetValue<double>() ?? 1;
+            }
+
+            Assert.That(share, Is.EqualTo(BatteryWidgetView.ArcPercent).Within(1e-9), id);
+        }
+    }
+
+    [Test]
+    public void The_full_ring_keeps_its_bolt_in_the_top_gap()
+    {
+        var nodes = Nodes(TreeJson(BatteryWidgetTypes.TileId, BatteryWidgetSamples.TileCharging()));
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(nodes.Keys, Has.Some.EndsWith(".bolt-lane"));
+            Assert.That(nodes.Keys, Has.None.Contains(".glyph-row"));
+            Assert.That(nodes.Keys, Has.None.Contains(".pct-lane"));
+        }
+    }
+
+    [Test]
+    public void The_widest_percentage_fits_between_the_arc_ends()
+    {
+        // The rounded ends sit on the stroke's centre line at the end angles, half a stroke wide.
+        var centreRadius = (1 - BatteryWidgetView.ArcThickness) / 2;
+        var endAngle = BatteryWidgetView.ArcEndAngle * Math.PI / 180;
+        var innerEdge = (centreRadius * Math.Sin(endAngle)) - (BatteryWidgetView.ArcThickness / 2);
+
+        Assert.That(
+            (TextWidth.Of("100%", BatteryWidgetView.ArcPercent) / 2) + 0.02,
+            Is.LessThanOrEqualTo(innerEdge)
+        );
+    }
+
+    [Test]
+    public void Ring_style_round_trips_through_the_string_form_and_defaults_to_the_full_ring()
+    {
+        BatteryWidgetOptions Parse(string json) =>
+            BatteryIntegration.ParseOptions(JsonDocument.Parse(json).RootElement);
+
+        using (Assert.EnterMultipleScope())
+        {
+            foreach (var style in Enum.GetValues<BatteryRingStyle>())
+            {
+                Assert.That(
+                    BatteryWidgetOptions.ParseRingStyle(BatteryWidgetOptions.RingStyleValue(style)),
+                    Is.EqualTo(style)
+                );
+            }
+
+            Assert.That(Parse("""{"ringStyle":"arc"}""").RingStyle, Is.EqualTo(BatteryRingStyle.Arc));
+            Assert.That(Parse("""{"ringStyle":"oval"}""").RingStyle, Is.EqualTo(BatteryRingStyle.Ring));
+            Assert.That(Parse("{}").RingStyle, Is.EqualTo(BatteryRingStyle.Ring));
+        }
+    }
+
+    private static Dictionary<string, System.Text.Json.Nodes.JsonNode> Nodes(
+        System.Text.Json.Nodes.JsonNode root
+    )
+    {
+        var nodes = new Dictionary<string, System.Text.Json.Nodes.JsonNode>(StringComparer.Ordinal);
+        void Walk(System.Text.Json.Nodes.JsonNode node)
+        {
+            nodes[node["id"]!.GetValue<string>()] = node;
+            foreach (var child in node["children"]?.AsArray() ?? [])
+            {
+                Walk(child!);
+            }
+        }
+
+        Walk(root);
+        return nodes;
+    }
+
     private static System.Text.Json.Nodes.JsonNode TreeJson(
         string widgetId,
         BatteryWidgetModel model
@@ -481,17 +595,26 @@ public sealed class BatteryWidgetViewTests
             new("b", "B", 70, BatteryStatus.Discharging, false, true, null, Kind: BatterySourceKind.Pen),
             new("c", "C", null, BatteryStatus.Unknown, false, false, null),
         };
-        var options = BatteryWidgetOptions.Default with
+        foreach (var style in Enum.GetValues<BatteryRingStyle>())
         {
-            Layout = BatteryWidgetOptions.ParseLayout(layout),
-            ShowNames = true,
-            ShowRingTrend = true,
-        };
-        var state = new UiState<BatteryWidgetModel>(new BatteryWidgetModel(rows, options));
+            foreach (var namePosition in Enum.GetValues<BatteryNamePosition>())
+            {
+                var options = BatteryWidgetOptions.Default with
+                {
+                    Layout = BatteryWidgetOptions.ParseLayout(layout),
+                    ShowNames = true,
+                    ShowRingTrend = true,
+                    RingStyle = style,
+                    NamePosition = namePosition,
+                };
+                var state = new UiState<BatteryWidgetModel>(new BatteryWidgetModel(rows, options));
 
-        Assert.DoesNotThrow(
-            () => _ = new UiView(WidgetSurface(), BatteryWidgetView.Build(widgetId, state, 16)).Tree
-        );
+                Assert.DoesNotThrow(
+                    () => _ = new UiView(WidgetSurface(), BatteryWidgetView.Build(widgetId, state, 16)).Tree,
+                    $"{style}, name {namePosition}"
+                );
+            }
+        }
     }
 
     [TestCase(1, 1.0, 1, 1)]

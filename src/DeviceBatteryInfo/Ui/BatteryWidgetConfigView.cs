@@ -33,6 +33,7 @@ internal static class BatteryWidgetConfigView
         var lowThreshold = new UiState<double>(current.LowThreshold);
         var thresholds = new UiState<UiThresholds>(current.Thresholds!);
         var ringSize = new UiState<double>(current.RingSize);
+        var ringStyle = new UiState<string>(BatteryWidgetOptions.RingStyleValue(current.RingStyle));
         var namePosition = new UiState<string>(
             BatteryWidgetOptions.NamePositionValue(current.NamePosition)
         );
@@ -165,6 +166,101 @@ internal static class BatteryWidgetConfigView
         }
 
         appearance.Add(
+            Row(
+                "ring-style-row",
+                new UiChoiceInput
+                {
+                    Key = "ringStyle",
+                    Label = Strings.Widgets.Config.RingStyle.Label(),
+                    Segmented = true,
+                    Options = Options(
+                        (BatteryWidgetOptions.RingStyleRing, Strings.Widgets.Config.RingStyle.Ring()),
+                        (BatteryWidgetOptions.RingStyleArc, Strings.Widgets.Config.RingStyle.Arc())
+                    ),
+                    Binding = Bind.To(ringStyle),
+                    VisibleWhen = OnlyFor(BatteryWidgetOptions.LayoutRings),
+                    RowWeight = 1,
+                }
+            )
+        );
+        appearance.Add(
+            Row(
+                "name-position-row",
+                new UiChoiceInput
+                {
+                    Key = "namePosition",
+                    Label = Strings.Widgets.Config.NamePosition.Label(),
+                    Segmented = true,
+                    Options = Options(
+                        (BatteryWidgetOptions.NameBelow, Strings.Widgets.Config.NamePosition.Below()),
+                        (BatteryWidgetOptions.NameInside, Strings.Widgets.Config.NamePosition.Inside())
+                    ),
+                    Binding = Bind.To(namePosition),
+                    VisibleWhen = OnlyFor(BatteryWidgetOptions.LayoutRings),
+                    RowWeight = 1,
+                }
+            )
+        );
+        appearance.Add(
+            new UiNumberInput
+            {
+                Key = "ringSize",
+                Label = Strings.Widgets.Config.RingSize.Label(),
+                Min = BatteryWidgetOptions.MinRingSize,
+                Max = BatteryWidgetOptions.MaxRingSize,
+                Step = 5,
+                ShowSlider = true,
+                Binding = Bind.To(ringSize),
+                VisibleWhen = OnlyFor(BatteryWidgetOptions.LayoutRings),
+            }
+        );
+
+        appearance.AddRange(
+            [
+                new UiHeading { Key = "show-heading", Text = Strings.Widgets.Config.Show.Heading() },
+                Toggle("showBar", Strings.Widgets.Config.ShowBar.Label(), showBar),
+                Toggle("showPercent", Strings.Widgets.Config.ShowPercent.Label(), showPercent),
+                Toggle("showCharging", Strings.Widgets.Config.ShowCharging.Label(), showCharging),
+                // A caption needs the list; the rings layout has room only for its own short trend line.
+                Toggle(
+                    "showTimeToFull",
+                    Strings.Widgets.Config.ShowTimeToFull.Label(),
+                    showTimeToFull,
+                    OnlyFor(BatteryWidgetOptions.LayoutList)
+                ),
+                Toggle(
+                    "showTrend",
+                    Strings.Widgets.Config.ShowTrend.Label(),
+                    showTrend,
+                    OnlyFor(BatteryWidgetOptions.LayoutList)
+                ),
+            ]
+        );
+
+        if (isPanel)
+        {
+            appearance.Add(
+                Toggle(
+                    "showNames",
+                    Strings.Widgets.Config.ShowNames.Label(),
+                    showNames,
+                    OnlyFor(BatteryWidgetOptions.LayoutRings)
+                )
+            );
+            appearance.Add(
+                Toggle(
+                    "showRingTrend",
+                    Strings.Widgets.Config.ShowTrend.Label(),
+                    showRingTrend,
+                    OnlyFor(BatteryWidgetOptions.LayoutRings)
+                )
+            );
+        }
+
+        appearance.Add(
+            new UiHeading { Key = "colours-heading", Text = Strings.Widgets.Config.Colors.Heading() }
+        );
+        appearance.Add(
             new UiChoiceInput
             {
                 Key = "colors",
@@ -252,75 +348,6 @@ internal static class BatteryWidgetConfigView
                 ),
             }
         );
-        appearance.Add(
-            new UiNumberInput
-            {
-                Key = "ringSize",
-                Label = Strings.Widgets.Config.RingSize.Label(),
-                Min = BatteryWidgetOptions.MinRingSize,
-                Max = BatteryWidgetOptions.MaxRingSize,
-                Step = 5,
-                ShowSlider = true,
-                Binding = Bind.To(ringSize),
-                VisibleWhen = OnlyFor(BatteryWidgetOptions.LayoutRings),
-            }
-        );
-        appearance.Add(
-            new UiChoiceInput
-            {
-                Key = "namePosition",
-                Label = Strings.Widgets.Config.NamePosition.Label(),
-                Segmented = true,
-                Options = Options(
-                    (BatteryWidgetOptions.NameBelow, Strings.Widgets.Config.NamePosition.Below()),
-                    (BatteryWidgetOptions.NameInside, Strings.Widgets.Config.NamePosition.Inside())
-                ),
-                Binding = Bind.To(namePosition),
-                VisibleWhen = OnlyFor(BatteryWidgetOptions.LayoutRings),
-            }
-        );
-
-        appearance.AddRange(
-            [
-                new UiHeading { Key = "show-heading", Text = Strings.Widgets.Config.Show.Heading() },
-                Toggle("showBar", Strings.Widgets.Config.ShowBar.Label(), showBar),
-                Toggle("showPercent", Strings.Widgets.Config.ShowPercent.Label(), showPercent),
-                Toggle("showCharging", Strings.Widgets.Config.ShowCharging.Label(), showCharging),
-                // A caption needs the list; the rings layout has room only for its own short trend line.
-                Toggle(
-                    "showTimeToFull",
-                    Strings.Widgets.Config.ShowTimeToFull.Label(),
-                    showTimeToFull,
-                    OnlyFor(BatteryWidgetOptions.LayoutList)
-                ),
-                Toggle(
-                    "showTrend",
-                    Strings.Widgets.Config.ShowTrend.Label(),
-                    showTrend,
-                    OnlyFor(BatteryWidgetOptions.LayoutList)
-                ),
-            ]
-        );
-
-        if (isPanel)
-        {
-            appearance.Add(
-                Toggle(
-                    "showNames",
-                    Strings.Widgets.Config.ShowNames.Label(),
-                    showNames,
-                    OnlyFor(BatteryWidgetOptions.LayoutRings)
-                )
-            );
-            appearance.Add(
-                Toggle(
-                    "showRingTrend",
-                    Strings.Widgets.Config.ShowTrend.Label(),
-                    showRingTrend,
-                    OnlyFor(BatteryWidgetOptions.LayoutRings)
-                )
-            );
-        }
 
         // Macro Deck draws the border itself from the stored "border" key; the view draws the colours.
         appearance.Add(

@@ -300,6 +300,28 @@ internal static class BatteryWidgetSamples
             Options = PanelNamed().Options with { NamePosition = BatteryNamePosition.Inside },
         };
 
+    public static BatteryWidgetModel TileArc() =>
+        TileCharging() with
+        {
+            Options = TileCharging().Options with { RingStyle = BatteryRingStyle.Arc },
+        };
+
+    public static BatteryWidgetModel TileArcNameInside() =>
+        TileNameInRing() with
+        {
+            Options = TileNameInRing().Options with { RingStyle = BatteryRingStyle.Arc },
+        };
+
+    public static BatteryWidgetModel PanelArcs() =>
+        Panel() with
+        {
+            Options = Panel().Options with
+            {
+                RingStyle = BatteryRingStyle.Arc,
+                ShowNames = true,
+            },
+        };
+
     public static BatteryWidgetModel PanelMonochrome() =>
         new(
             [

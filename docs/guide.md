@@ -21,12 +21,15 @@ There are two widgets, each with a config form to choose which devices it shows 
   wide tile. A short press refreshes the levels unless you give the widget a Short Press action of your
   own; actions on other triggers (such as a long press) run alongside it like on any other widget.
 
+The **ring style** setting draws each ring either as a full ring or as an arc open at the bottom, like
+Macro Deck's own Gauges widget, with the percentage in the gap and the charging bolt beside the icon.
+
 Widgets update live between polls. A device that cannot be read right now is shown in grey.
 
 ### Icons
 
-Each device is drawn with an icon for its kind and a coloured ring, with a bolt in the ring's gap while
-it charges. For adb, KDE Connect and Bluetooth devices you pick the icon when adding the device (phone, tablet, VR
+Each device is drawn with an icon for its kind and a coloured ring, with a bolt in the ring's gap (or
+beside the icon, on an arc) while it charges. For adb, KDE Connect and Bluetooth devices you pick the icon when adding the device (phone, tablet, VR
 headset, speaker and more). On a widget's **Icons** tab you can replace the icon of any device it shows
 with one from your Macro Deck icon packs, including packs of your own images. It is drawn in its own
 colours unless you set an **icon colour** on the same tab, which recolours every device icon of the
