@@ -67,7 +67,7 @@ src/DeviceBatteryInfo/
                            ChargingInference (a rising level -> Charging, for sources that cannot tell),
                            RefreshRequests (a pushing source wakes the poll loop)
   Sources/                 one folder per backend (SystemBattery, Adb, Bluetooth, KdeConnect, and the HID brands
-                           Razer, Logitech, Corsair, Rapoo, Aula, Sony, SteelSeries, Mchose, Asus and Keychron),
+                           Razer, Logitech, Corsair, Rapoo, Aula, Sony, SteelSeries, Mchose, Asus, Keychron and Valve),
                            each a pure parser + an IO wrapper behind an interface + IBatterySource(+Provider);
                            SystemBattery has ISystemPowerReader (Windows: kernel32, macOS: pmset,
                            Linux: /sys/class/power_supply) and Bluetooth has IBluetoothBatteryReader
@@ -740,6 +740,17 @@ Design knowledge that is not obvious from the code alone:
   while charging) wins while plugged in, `PreferEarlierProductId` makes `HidFamily` re-resolve from `D028` to
   `D06E` when the cable appears in that slot's candidate list, and `PrewarmDongleListeners` keeps `D028`
   listening while wired so unplugging catches its single reconnect push. Not tested: macOS and Linux.
+- **The 2026 Steam Controller pushes its battery in input report `0x43` and is never written to.**
+  `Sources/Valve/ValveProtocol.cs` listens on the vendor page `FF00` (any usage) of the puck `28DE:1304`
+  (one interface per controller slot, 2-5, plus a dock interface without output reports, which
+  `reportLength: 1` leaves out) and the cable `1302`. The 15-byte report is SDL's `TritonBatteryStatus_t`
+  and Linux hid-steam's `steam_ibex_battery_status`: byte 1 the charge state (1 discharging, 2 charging,
+  3 validating the source, 4 done), byte 2 the level in percent, then voltages, currents and temperature.
+  SDL and hid-steam turn lizard mode off with a settings feature report every few seconds; the plugin does
+  not, because that would take the controller's mouse emulation away while Steam is closed. Not yet read on
+  the real controller: how often `0x43` arrives over the puck and the cable (every ~3.5 s over Bluetooth
+  in a community capture), whether it arrives in lizard mode, and whether it can be read on Windows while
+  Steam has the controller open. The test build logs which reports one read sees per interface.
 - **HID on macOS goes through IOKit directly (`Sources/Hid/MacHid.cs`), not through HidSharp.** HidSharp
   lists a device by `IORegistryEntryGetPath` and reopens it by `IORegistryEntryFromPath`, both capped at a
   512-byte `io_string_t`; a longer path fails with `kIOReturnBadArgument` and the device silently drops out

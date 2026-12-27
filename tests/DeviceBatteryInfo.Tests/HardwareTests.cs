@@ -15,6 +15,7 @@ using DeviceBatteryInfo.Sources.Razer;
 using DeviceBatteryInfo.Sources.SystemBattery;
 using DeviceBatteryInfo.Sources.Sony;
 using DeviceBatteryInfo.Sources.SteelSeries;
+using DeviceBatteryInfo.Sources.Valve;
 using HidSharp;
 using NUnit.Framework;
 
@@ -41,6 +42,7 @@ public sealed class HardwareTests
         new MchoseProtocol(),
         new AsusProtocol(),
         new KeychronProtocol(),
+        new ValveProtocol(),
     ];
 
     [SetUp]
