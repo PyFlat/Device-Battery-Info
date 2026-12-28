@@ -747,10 +747,15 @@ Design knowledge that is not obvious from the code alone:
   and Linux hid-steam's `steam_ibex_battery_status`: byte 1 the charge state (1 discharging, 2 charging,
   3 validating the source, 4 done), byte 2 the level in percent, then voltages, currents and temperature.
   SDL and hid-steam turn lizard mode off with a settings feature report every few seconds; the plugin does
-  not, because that would take the controller's mouse emulation away while Steam is closed. Not yet read on
-  the real controller: how often `0x43` arrives over the puck and the cable (every ~3.5 s over Bluetooth
-  in a community capture), whether it arrives in lizard mode, and whether it can be read on Windows while
-  Steam has the controller open. The test build logs which reports one read sees per interface.
+  not, because that would take the controller's mouse emulation away while Steam is closed. The owner's
+  first test build showed that `0x43` arrives over the puck and the cable, with Steam running and closed,
+  but a read that only listened during the poll picked changes up late. So, as on Keychron, one listener
+  per interface keeps the stream open, holds the latest reading and wakes the poll loop through
+  `RefreshRequests` on every change of level or state; the first read waits up to `ReadBudget` (5 s) for a
+  report, which is also what the interface probe needs. The puck's wireless status `0x79` (byte 1: 1
+  disconnected, 2 connected) marks the last reading stale until the next `0x43`. A listener no poll
+  touched for two minutes ends. The test build logs every change of the charge state or level with the
+  raw payload, plus the first report of each id per interface.
 - **HID on macOS goes through IOKit directly (`Sources/Hid/MacHid.cs`), not through HidSharp.** HidSharp
   lists a device by `IORegistryEntryGetPath` and reopens it by `IORegistryEntryFromPath`, both capped at a
   512-byte `io_string_t`; a longer path fails with `kIOReturnBadArgument` and the device silently drops out

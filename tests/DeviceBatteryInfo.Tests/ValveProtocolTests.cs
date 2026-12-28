@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using DeviceBatteryInfo.Core;
 using DeviceBatteryInfo.Sources.Hid;
 using DeviceBatteryInfo.Sources.Valve;
@@ -64,5 +65,137 @@ public sealed class ValveProtocolTests
             Assert.That(windows.HasUsage(0xFF01, null), Is.False);
             Assert.That(windows.HasUsage(0xFF00, 0x0001), Is.False);
         }
+    }
+
+    [Test]
+    public void Reads_the_wireless_status()
+    {
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ValveProtocol.TryParseWirelessStatus([0x79, 2]), Is.True);
+            Assert.That(ValveProtocol.TryParseWirelessStatus([0x79, 1]), Is.False);
+            Assert.That(ValveProtocol.TryParseWirelessStatus([0x79, 3]), Is.Null);
+            Assert.That(ValveProtocol.TryParseWirelessStatus([0x43, 2]), Is.Null);
+        }
+    }
+
+    [Test]
+    public async Task The_listener_keeps_the_latest_reading_and_wakes_the_poll_loop()
+    {
+        var stream = new FakeReportStream();
+        var refresh = new RefreshRequests();
+        var wakes = 0;
+        refresh.Requested += (_, _) => Interlocked.Increment(ref wakes);
+        using var protocol = new ValveProtocol(refresh, null, null);
+        var channel = Channel(stream);
+
+        stream.Push([0x42, .. new byte[45]]);
+        stream.Push(BatteryReport(1, 70));
+        var first = await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None);
+
+        stream.Push(BatteryReport(2, 71));
+        await WaitUntilAsync(() => Volatile.Read(ref wakes) >= 2);
+        var charging = await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(first.Percent, Is.EqualTo(70));
+            Assert.That(first.Status, Is.EqualTo(BatteryStatus.Discharging));
+            Assert.That(charging.Percent, Is.EqualTo(71));
+            Assert.That(charging.Status, Is.EqualTo(BatteryStatus.Charging));
+            Assert.That(stream.WriteCount, Is.Zero);
+        }
+    }
+
+    [Test]
+    public async Task A_disconnected_controller_reads_stale_until_its_next_report()
+    {
+        var stream = new FakeReportStream();
+        var refresh = new RefreshRequests();
+        var wakes = 0;
+        refresh.Requested += (_, _) => Interlocked.Increment(ref wakes);
+        using var protocol = new ValveProtocol(refresh, null, null);
+        var channel = Channel(stream);
+
+        stream.Push(BatteryReport(1, 70));
+        _ = await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None);
+        stream.Push([0x79, 1]);
+        await WaitUntilAsync(() => Volatile.Read(ref wakes) >= 2);
+        var off = await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None);
+
+        stream.Push([0x79, 2]);
+        stream.Push(BatteryReport(1, 69));
+        await WaitUntilAsync(() => Volatile.Read(ref wakes) >= 4);
+        var back = await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(off.IsStale, Is.True);
+            Assert.That(off.Percent, Is.EqualTo(70));
+            Assert.That(back.IsStale, Is.False);
+            Assert.That(back.Percent, Is.EqualTo(69));
+        }
+    }
+
+    [Test]
+    public void A_controller_that_cannot_be_opened_fails_the_read()
+    {
+        using var protocol = new ValveProtocol(new RefreshRequests(), null, null);
+        var channel = new HidChannel(new FakeTransport(_ => throw new IOException("gone")), "p", 0x1304, HidReportKind.InputOutput);
+
+        Assert.That(
+            async () => await protocol.ReadAsync(channel, protocol.Devices[0], CancellationToken.None),
+            Throws.InstanceOf<IOException>()
+        );
+    }
+
+    private static HidChannel Channel(FakeReportStream stream) =>
+        new(new FakeTransport(_ => stream), "p", ValveProtocol.PuckProductId, HidReportKind.InputOutput);
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            Assert.That(DateTime.UtcNow, Is.LessThan(deadline), "Timed out.");
+            await Task.Delay(10);
+        }
+    }
+
+    private sealed class FakeReportStream : IReportStream
+    {
+        private readonly BlockingCollection<byte[]> _reports = new();
+
+        public int WriteCount { get; private set; }
+
+        public void Push(byte[] report) => _reports.Add(report);
+
+        public int OutputReportLength(byte reportId) => 64;
+
+        public void Write(byte[] report) => WriteCount++;
+
+        public byte[]? Read(TimeSpan timeout) => _reports.TryTake(out var report, timeout) ? report : null;
+
+        public byte[]? GetInputReport(byte reportId) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class FakeTransport(Func<string, IReportStream> openStream) : IHidTransport
+    {
+        public IReportStream OpenReportStream(string devicePath) => openStream(devicePath);
+
+        public IReadOnlyList<HidCandidate> FindCandidates(int vendorId, int productId, int? interfaceNumber, int minFeatureReportLength) => [];
+
+        public IReadOnlyList<HidCandidate> ListFeatureReportDevices() => [];
+
+        public Task<byte[]> ExchangeAsync(string devicePath, byte[] request, Func<byte[], bool> isComplete, TimeSpan budget, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<byte[]> ExchangeReportsAsync(string devicePath, byte[] request, Func<byte[], bool> isComplete, TimeSpan budget, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<byte[]> ExchangeGetInputReportAsync(string devicePath, byte[] request, Func<byte[], bool> isComplete, TimeSpan budget, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 }
