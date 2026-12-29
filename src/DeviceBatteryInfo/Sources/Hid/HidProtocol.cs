@@ -104,6 +104,9 @@ internal abstract class HidProtocol(
     // on its own schedule, slower than the default budgets.
     public virtual TimeSpan? ReadBudget => null;
 
+    // Only for a protocol that never writes: every candidate interface is opened at once.
+    public virtual bool ProbeInParallel => false;
+
     // True when HidFamily should re-resolve a cached path if an earlier ProductId appears for this unit.
     public virtual bool PreferEarlierProductId => false;
 

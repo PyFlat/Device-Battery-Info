@@ -71,6 +71,7 @@ if it is the same brand.
 | ASUS        | ROG Strix Impact II Wireless | Mouse      | Dongle or cable   | Steps of 25%. Only "charging" while the cable is in. Nothing while asleep. |
 | Keychron    | G6 HE 8K                     | Mouse      | 2.4G receiver     | Swappable battery (never charges over cable). Nothing while asleep or off. |
 | Keychron    | G3                           | Mouse      | Receiver or cable | Wired charging reads lower than wireless. Nothing while asleep or off.     |
+| Valve       | Steam Controller             | Controller | Puck or cable     |                                                                            |
 
 Own a device that is not listed?
 [Adding it](https://github.com/PyFlat/Device-Battery-Info/blob/main/docs/adding-a-device.md) is often a

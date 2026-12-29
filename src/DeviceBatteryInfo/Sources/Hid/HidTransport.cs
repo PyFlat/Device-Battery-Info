@@ -25,7 +25,9 @@ internal sealed record HidCandidate(
     // macOS and Linux present one device per interface with every top-level collection inside it, Windows one
     // per collection, so the first usage alone is not enough to find a vendor collection.
     public bool HasUsage(int? page, int? usage) =>
-        Usages is { } all ? all.Contains((page ?? -1, usage ?? -1)) : UsagePage == page && Usage == usage;
+        page is not null && usage is null
+            ? Usages is { } pages ? pages.Any(u => u.Page == page) : UsagePage == page
+            : Usages is { } all ? all.Contains((page ?? -1, usage ?? -1)) : UsagePage == page && Usage == usage;
 
     // Every HID interface has at least one report, so no length at all means it could not be opened: on Linux
     // a hidraw node without the udev rule, which would otherwise look exactly like an absent device.

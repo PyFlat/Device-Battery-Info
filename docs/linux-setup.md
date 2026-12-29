@@ -90,6 +90,9 @@ printf '%s\n' \
   'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="054c", ATTRS{idProduct}=="0ce6", TAG+="uaccess"' \
   '# Sony DualSense over Bluetooth, which has no USB attributes (bus 0005 in the HID device name)' \
   'SUBSYSTEM=="hidraw", KERNELS=="0005:054C:0CE6.*", TAG+="uaccess"' \
+  '# Valve Steam Controller (2026)' \
+  'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="28de", ATTRS{idProduct}=="1304", TAG+="uaccess"' \
+  'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="28de", ATTRS{idProduct}=="1302", TAG+="uaccess"' \
   | sudo tee /etc/udev/rules.d/70-device-battery-info.rules > /dev/null
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=hidraw

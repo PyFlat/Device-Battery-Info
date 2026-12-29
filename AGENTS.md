@@ -67,7 +67,7 @@ src/DeviceBatteryInfo/
                            ChargingInference (a rising level -> Charging, for sources that cannot tell),
                            RefreshRequests (a pushing source wakes the poll loop)
   Sources/                 one folder per backend (SystemBattery, Adb, Bluetooth, KdeConnect, and the HID brands
-                           Razer, Logitech, Corsair, Rapoo, Aula, Sony, SteelSeries, Mchose, Asus and Keychron),
+                           Razer, Logitech, Corsair, Rapoo, Aula, Sony, SteelSeries, Mchose, Asus, Keychron and Valve),
                            each a pure parser + an IO wrapper behind an interface + IBatterySource(+Provider);
                            SystemBattery has ISystemPowerReader (Windows: kernel32, macOS: pmset,
                            Linux: /sys/class/power_supply) and Bluetooth has IBluetoothBatteryReader
@@ -740,6 +740,25 @@ Design knowledge that is not obvious from the code alone:
   while charging) wins while plugged in, `PreferEarlierProductId` makes `HidFamily` re-resolve from `D028` to
   `D06E` when the cable appears in that slot's candidate list, and `PrewarmDongleListeners` keeps `D028`
   listening while wired so unplugging catches its single reconnect push. Not tested: macOS and Linux.
+- **The 2026 Steam Controller pushes its battery in input report `0x43` and is never written to.**
+  `Sources/Valve/ValveProtocol.cs` listens on the vendor page `FF00` (any usage) of the puck `28DE:1304`
+  (one interface per controller slot, 2-5, plus a dock interface without output reports, which
+  `reportLength: 1` leaves out) and the cable `1302`. The 15-byte report is SDL's `TritonBatteryStatus_t`
+  and Linux hid-steam's `steam_ibex_battery_status`: byte 1 the charge state (1 discharging, 2 charging,
+  3 validating the source, 4 done), byte 2 the level in percent, then voltages, currents and temperature.
+  SDL and hid-steam turn lizard mode off with a settings feature report every few seconds; the plugin does
+  not, because that would take the controller's mouse emulation away while Steam is closed. `0x43`
+  arrives about every 3.5 s over the puck and the cable, with Steam running and closed, but a read that
+  only listened during the poll picked changes up late. So, as on Keychron, one listener
+  per interface keeps the stream open, holds the latest reading and wakes the poll loop through
+  `RefreshRequests` on every change of level or state; the first read waits up to `ReadBudget` (5 s) for a
+  report, which is also what the interface probe needs. The puck's wireless status `0x79` (byte 1: 1
+  disconnected, 2 connected) marks the last reading stale until the next `0x43`. A listener no poll
+  touched for two minutes ends. After plugging in the puck the controller took 5 and 10.5 s to report, on
+  one of four slots that look alike, so `ProbeInParallel` makes `HidFamily` listen to all of them at once;
+  one after the other took 20 s in the owner's log. When none answers within the budget the listeners stay
+  open, and the first report wakes the poll loop. Close to full (seen at 98 %) the controller reports state
+  4 and level 100 as soon as it is plugged in, with no battery current, and Steam shows the same: not a bug.
 - **HID on macOS goes through IOKit directly (`Sources/Hid/MacHid.cs`), not through HidSharp.** HidSharp
   lists a device by `IORegistryEntryGetPath` and reopens it by `IORegistryEntryFromPath`, both capped at a
   512-byte `io_string_t`; a longer path fails with `kIOReturnBadArgument` and the device silently drops out

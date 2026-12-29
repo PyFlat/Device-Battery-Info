@@ -190,54 +190,100 @@ internal sealed class HidFamily(
         }
 
         HidCandidate? fallback = null;
-        foreach (var candidate in candidates)
+        foreach (var batch in candidates.Chunk(model.Protocol.ProbeInParallel ? candidates.Count : 1))
         {
-            try
+            var (answered, silent) = await ProbeAsync(model, batch, cancellationToken);
+            fallback ??= silent;
+            if (answered is null)
             {
-                var channel = new HidChannel(
-                    transport,
-                    candidate.Path,
-                    candidate.ProductId,
-                    model.Protocol.ReportKind,
-                    // A device that only pushes needs its whole interval even to be found.
-                    model.Protocol.ReadBudget ?? HidChannel.ProbeBudget
-                );
-                _ = await model.Protocol.ReadAsync(channel, model.Device, cancellationToken);
-                _resolvedPaths[slot.Id] = candidate.Path;
-                if (
-                    previous is not null
-                    && !string.Equals(
-                        previous.Path,
-                        candidate.Path,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
-                {
-                    model.Protocol.OnPathSwitched(previous.Path, candidate.Path);
-                }
+                continue;
+            }
 
-                _logger.Information(
-                    "HID device {DeviceId} answered on interface {Interface} ({Product}).",
-                    slot.Id,
-                    candidate.InterfaceNumber,
-                    candidate.ProductName
-                );
-                return candidate;
-            }
-            // A different device behind the same product id (two Logitech receivers) is never the fallback.
-            catch (NotSupportedException exception)
+            _resolvedPaths[slot.Id] = answered.Path;
+            if (
+                previous is not null
+                && !string.Equals(previous.Path, answered.Path, StringComparison.OrdinalIgnoreCase)
+            )
             {
-                _logger.Debug(exception, "HID candidate {Path} is a different device.", candidate.Path);
+                model.Protocol.OnPathSwitched(previous.Path, answered.Path);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                _logger.Debug(exception, "HID candidate {Path} did not answer.", candidate.Path);
-                fallback ??= candidate;
-            }
+
+            _logger.Information(
+                "HID device {DeviceId} answered on interface {Interface} ({Product}).",
+                slot.Id,
+                answered.InterfaceNumber,
+                answered.ProductName
+            );
+            return answered;
         }
 
         // Nothing answered; keep a path so the device shows as stale instead of disappearing.
         return fallback ?? candidates[0];
+    }
+
+    private enum ProbeResult
+    {
+        Answered,
+        Silent,
+        DifferentDevice,
+    }
+
+    private async Task<(HidCandidate? Answered, HidCandidate? Silent)> ProbeAsync(
+        HidModel model,
+        HidCandidate[] batch,
+        CancellationToken cancellationToken
+    )
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var probes = batch
+            .Select(candidate => (Candidate: candidate, Result: ProbeAsync(model, candidate, stop.Token)))
+            .ToArray();
+        var pending = probes.ToList();
+        while (pending.Count > 0)
+        {
+            await Task.WhenAny(pending.Select(p => p.Result));
+            var finished = pending.First(p => p.Result.IsCompleted);
+            pending.Remove(finished);
+            if (await finished.Result == ProbeResult.Answered)
+            {
+                await stop.CancelAsync();
+                return (finished.Candidate, null);
+            }
+        }
+
+        return (null, probes.FirstOrDefault(p => p.Result.Result == ProbeResult.Silent).Candidate);
+    }
+
+    private async Task<ProbeResult> ProbeAsync(
+        HidModel model,
+        HidCandidate candidate,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            var channel = new HidChannel(
+                transport,
+                candidate.Path,
+                candidate.ProductId,
+                model.Protocol.ReportKind,
+                // A device that only pushes needs its whole interval even to be found.
+                model.Protocol.ReadBudget ?? HidChannel.ProbeBudget
+            );
+            _ = await model.Protocol.ReadAsync(channel, model.Device, cancellationToken);
+            return ProbeResult.Answered;
+        }
+        // A different device behind the same product id (two Logitech receivers) is never the fallback.
+        catch (NotSupportedException exception)
+        {
+            _logger.Debug(exception, "HID candidate {Path} is a different device.", candidate.Path);
+            return ProbeResult.DifferentDevice;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.Debug(exception, "HID candidate {Path} did not answer.", candidate.Path);
+            return ProbeResult.Silent;
+        }
     }
 
     private static bool HasEarlierProductId(
