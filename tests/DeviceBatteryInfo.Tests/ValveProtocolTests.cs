@@ -138,6 +138,41 @@ public sealed class ValveProtocolTests
     }
 
     [Test]
+    public async Task All_puck_slots_are_probed_at_once()
+    {
+        var slots = Enumerable.Range(2, 4).ToDictionary(i => $"slot{i}", _ => new FakeReportStream());
+        var opened = new ConcurrentBag<string>();
+        var transport = new FakeTransport(path =>
+        {
+            opened.Add(path);
+            return slots[path];
+        })
+        {
+            Candidates =
+            [
+                .. slots.Keys.Select((path, i) =>
+                    new HidCandidate(path, 0x28DE, ValveProtocol.PuckProductId, i + 2, "Puck", 0, OutputReportLength: 64, UsagePage: 0xFF00, Usage: 0x0002)
+                ),
+            ],
+        };
+        using var protocol = new ValveProtocol(new RefreshRequests(), null, null);
+        var family = new HidFamily([protocol], transport, Serilog.Core.Logger.None);
+        var slot = new BatterySlot("pad", "Pad", BatterySourceKind.Controller, DeviceType.Catalog);
+
+        var discovery = family.DiscoverAsync([(slot, family.Models[0])], CancellationToken.None).AsTask();
+        await WaitUntilAsync(() => opened.Count == 4);
+        slots["slot4"].Push(BatteryReport(2, 55));
+        var sources = await discovery.WaitAsync(TimeSpan.FromSeconds(3));
+        var reading = await sources[0].ReadAsync(CancellationToken.None);
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(reading.Percent, Is.EqualTo(55));
+            Assert.That(opened, Has.Count.EqualTo(4));
+        }
+    }
+
+    [Test]
     public void A_controller_that_cannot_be_opened_fails_the_read()
     {
         using var protocol = new ValveProtocol(new RefreshRequests(), null, null);
@@ -183,9 +218,12 @@ public sealed class ValveProtocolTests
 
     private sealed class FakeTransport(Func<string, IReportStream> openStream) : IHidTransport
     {
+        public IReadOnlyList<HidCandidate> Candidates { get; init; } = [];
+
         public IReportStream OpenReportStream(string devicePath) => openStream(devicePath);
 
-        public IReadOnlyList<HidCandidate> FindCandidates(int vendorId, int productId, int? interfaceNumber, int minFeatureReportLength) => [];
+        public IReadOnlyList<HidCandidate> FindCandidates(int vendorId, int productId, int? interfaceNumber, int minFeatureReportLength) =>
+            [.. Candidates.Where(c => c.ProductId == productId)];
 
         public IReadOnlyList<HidCandidate> ListFeatureReportDevices() => [];
 

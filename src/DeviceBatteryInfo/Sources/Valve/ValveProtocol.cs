@@ -52,8 +52,10 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
     public override IReadOnlyList<HidDeviceInfo> Devices { get; } =
         [new("Steam Controller", PuckProductId, CableProductId) { Kind = BatterySourceKind.Controller }];
 
-    // Seen every ~3.5 s over Bluetooth; the rate over the puck and the cable is not known yet.
+    // The report comes about every 3.5 s.
     public override TimeSpan? ReadBudget => TimeSpan.FromSeconds(5);
+
+    public override bool ProbeInParallel => true;
 
     public override async Task<BatteryReading> ReadAsync(
         HidChannel channel,
@@ -162,9 +164,8 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
         private readonly Lock _state = new();
         private readonly CancellationTokenSource _cts = new();
         private readonly TaskCompletionSource _firstReading = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly HashSet<byte> _seenReportIds = [];
         private BatteryReading? _reading;
-        private byte[]? _lastBatteryPayload;
+        private (byte State, byte Level)? _lastBattery;
         private bool _disconnected;
         private bool _retired;
         private long _lastTouchedTicks = owner._time.GetUtcNow().UtcTicks;
@@ -222,7 +223,7 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
             try
             {
                 stream = openStream();
-                owner._logger.Information(
+                owner._logger.Debug(
                     "Listening to the Steam Controller {ProductId:X4} on {Path}.",
                     productId,
                     DevicePath
@@ -240,7 +241,7 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
             {
                 if (!_cts.IsCancellationRequested)
                 {
-                    owner._logger.Information(
+                    owner._logger.Debug(
                         exception,
                         "Stopped listening to the Steam Controller {ProductId:X4} on {Path}.",
                         productId,
@@ -271,8 +272,6 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
 
         private void Handle(byte[] report)
         {
-            LogFirstReport(report);
-
             if (TryParseWirelessStatus(report) is { } connected)
             {
                 bool changed;
@@ -284,7 +283,7 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
 
                 if (changed)
                 {
-                    owner._logger.Information(
+                    owner._logger.Debug(
                         "Steam Controller {ProductId:X4} on {Path}: wireless {State}.",
                         productId,
                         DevicePath,
@@ -301,25 +300,16 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
                 return;
             }
 
-            var payload = report[1..BatteryReportLength];
+            var battery = (report[StateIndex], report[LevelIndex]);
             lock (_state)
             {
-                if (_lastBatteryPayload is { } last && last.AsSpan(0, 2).SequenceEqual(payload.AsSpan(0, 2)))
+                if (_lastBattery == battery)
                 {
                     return;
                 }
 
-                _lastBatteryPayload = payload;
+                _lastBattery = battery;
             }
-
-            owner._logger.Information(
-                "Steam Controller {ProductId:X4} on {Path}: battery state {State}, level {Level}, raw {Raw}.",
-                productId,
-                DevicePath,
-                payload[0],
-                payload[1],
-                Convert.ToHexString(payload)
-            );
 
             BatteryReading reading;
             try
@@ -339,26 +329,6 @@ internal sealed class ValveProtocol : HidProtocol, IDisposable
 
             _firstReading.TrySetResult();
             owner.OnChanged();
-        }
-
-        // Test build only.
-        private void LogFirstReport(byte[] report)
-        {
-            lock (_state)
-            {
-                if (!_seenReportIds.Add(report[0]))
-                {
-                    return;
-                }
-            }
-
-            owner._logger.Information(
-                "Steam Controller {ProductId:X4} on {Path}: first report 0x{ReportId:X2}, {Length} bytes.",
-                productId,
-                DevicePath,
-                report[0],
-                report.Length
-            );
         }
 
         private bool RetireIfIdle()
